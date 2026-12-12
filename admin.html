@@ -334,7 +334,8 @@ async function init(){
   if (DEMO){ $('demo-note').hidden = false; $('logout').hidden = true; return showApp('preview'); }
   const { data: { session } } = await sb.auth.getSession();
   session ? showApp(session.user.email) : showLogin();
-  sb.auth.onAuthStateChange((_e, s) => s ? showApp(s.user.email) : showLogin());
+  // Run outside Supabase's own callback: loading data inside it can freeze sign-in.
+  sb.auth.onAuthStateChange((_e, s) => setTimeout(() => s ? showApp(s.user.email) : showLogin(), 0));
 }
 function showLogin(){ $('app').hidden = true; $('login').hidden = false; }
 function showApp(who){
@@ -345,10 +346,15 @@ $('login-form').addEventListener('submit', async e => {
   e.preventDefault();
   const f = new FormData(e.target);
   $('login-msg').className = 'msg'; $('login-msg').textContent = 'Signing in…';
-  const { error } = await sb.auth.signInWithPassword({ email: f.get('email'), password: f.get('password') });
-  if (error){ $('login-msg').className = 'msg err'; $('login-msg').textContent = error.message; }
+  const slow = setTimeout(() => { $('login-msg').textContent = 'Still signing in… if this doesn\'t finish, press Ctrl+Shift+R and try again.'; }, 12000);
+  try {
+    const { data, error } = await sb.auth.signInWithPassword({ email: f.get('email'), password: f.get('password') });
+    if (error){ $('login-msg').className = 'msg err'; $('login-msg').textContent = error.message === 'Invalid login credentials' ? 'Wrong email or password.' : error.message; }
+    else { $('login-msg').textContent = ''; showApp(data.user.email); }
+  } catch (err){ $('login-msg').className = 'msg err'; $('login-msg').textContent = 'Couldn\'t reach the server: ' + err.message; }
+  finally { clearTimeout(slow); }
 });
-$('logout').addEventListener('click', async () => { await sb.auth.signOut(); started = false; });
+$('logout').addEventListener('click', async () => { started = false; await sb.auth.signOut(); });
 
 async function loadAll(){
   try { [listings, inquiries] = await Promise.all([db.listings(), db.inquiries()]); }
