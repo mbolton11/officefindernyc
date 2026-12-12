@@ -141,7 +141,7 @@
       <div class="bar">
         <button type="button" class="btn accent" id="new-flyer-btn">📄 New from flyer</button>
         <button type="button" class="btn sec" id="new-btn">+ New listing</button>
-        <select id="st-filter"><option value="">All statuses</option><option>Draft</option><option>Published</option><option>Leased</option></select>
+        <select id="st-filter"><option value="">All statuses</option><option>Draft</option><option value="todo">Drafts not emailed yet</option><option value="waiting">Waiting for permission</option><option>Published</option><option>Leased</option></select>
         <input id="q" placeholder="Search address, title, contact…" style="min-width:240px">
         <span class="grow"></span>
         <span class="muted" id="l-count"></span>
@@ -166,7 +166,7 @@
     <div class="dh"><h2 id="dlg-title">Listing</h2><span id="dlg-status"></span></div>
     <div class="db">
       <fieldset id="flyer-box">
-        <legend>Import from the broker's flyer <small>(the PDF the broker emailed you)</small></legend>
+        <legend>Import from a flyer PDF <small>(from CoStar: use the details only. Add pictures once the broker sends their own files)</small></legend>
         <label class="drop" id="drop"><input type="file" id="flyer-in" accept="application/pdf,.pdf"><span>📄 Drop the PDF here, or click to choose it</span></label>
         <div class="msg" id="flyer-msg" style="margin-top:8px"></div>
         <div id="flyer-pics" hidden>
@@ -220,6 +220,7 @@
           <div class="f"><label>Listing broker</label><input name="listing_broker"></div>
           <div class="f"><label>Contact email</label><input name="contact_email" type="email"></div>
           <div class="f"><label>Contact phone</label><input name="contact_phone"></div>
+          <div class="f s3" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><button type="button" class="btn accent" id="mail-btn">✉️ Email broker</button><span class="muted" id="mailed-note" style="font-size:14px"></span></div>
           <div class="f"><label>CoStar reference (for your own tracking)</label><input name="costar_ref"></div>
           <div class="f s3"><label>Permission (paste their "yes, you can list it" email)</label><textarea name="permission_note" rows="2"></textarea></div>
           <div class="f s3"><label>Internal notes</label><textarea name="internal_notes" rows="2"></textarea></div>
@@ -247,6 +248,23 @@
       <button type="button" class="btn accent" id="pub-btn">Publish</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="mail-dlg" style="width:min(640px,96vw)">
+  <div class="dh"><h2>Email the broker</h2></div>
+  <div class="db">
+    <div id="mail-sibs"></div>
+    <div class="f"><label>To</label><input id="mail-to" type="email"></div>
+    <div class="f"><label>Subject</label><input id="mail-subj"></div>
+    <div class="f"><label>Message (change anything you like)</label><textarea id="mail-body" rows="12"></textarea></div>
+    <p class="muted" style="font-size:13px;margin:6px 0 0">Nothing is sent from here. "Open in my email" starts a new message in your own email program for you to check and send. If that doesn't open, use "Copy message" and paste it into a new email.</p>
+  </div>
+  <div class="df">
+    <span class="msg" id="mail-msg"></span><span class="grow"></span>
+    <button type="button" class="btn sec" id="mail-cancel">Cancel</button>
+    <button type="button" class="btn sec" id="mail-copy">Copy message</button>
+    <button type="button" class="btn accent" id="mail-open">Open in my email</button>
+  </div>
 </dialog>
 <datalist id="hoods">
   <option>Financial District</option><option>Tribeca</option><option>SoHo</option><option>Hudson Square</option><option>Chelsea</option>
@@ -358,13 +376,15 @@ function monthlyEst(l){
 }
 function renderListings(){
   const st = $('st-filter').value, q = $('q').value.trim().toLowerCase();
-  const rows = listings.filter(l => (!st || l.status === st) &&
+  const stOk = l => !st || (st === 'todo' ? l.status === 'Draft' && !l.broker_emailed_at
+    : st === 'waiting' ? isWaiting(l) : l.status === st);
+  const rows = listings.filter(l => stOk(l) &&
     (!q || [l.title,l.address,l.neighborhood,l.sublessor,l.contact_name,l.listing_broker,l.costar_ref].some(v => (v||'').toLowerCase().includes(q))));
   $('l-count').textContent = rows.length + ' of ' + listings.length + ' listings';
   if (!listings.length){ $('l-table').innerHTML = '<div class="empty">No listings yet. Click <b>+ New listing</b>. Start with the spaces from your CoStar search as private drafts, then work through each one\'s checklist.</div>'; return; }
   $('l-table').innerHTML = `<table><thead><tr><th>Status</th><th>Space</th><th>Neighborhood</th><th>RSF</th><th>Rent</th><th>Checklist</th><th>Contact</th><th>Updated</th></tr></thead><tbody>${
     rows.map(l => `<tr class="click" data-id="${l.id}">
-      <td><span class="st ${esc(l.status)}">${esc(l.status)}</span>${l.anonymous ? '<br><small class="muted">anonymous</small>' : ''}</td>
+      <td><span class="st ${esc(l.status)}">${esc(l.status)}</span>${l.anonymous ? '<br><small class="muted">anonymous</small>' : ''}${isWaiting(l) ? `<br><small style="color:${daysSince(l.broker_emailed_at) >= 7 ? 'var(--warn)' : 'var(--muted)'}">✉️ emailed ${agoText(l.broker_emailed_at)}</small>` : ''}</td>
       <td><b>${esc(l.address || '(no address)')}</b>${l.floor ? ', fl ' + esc(l.floor) : ''}<br><small class="muted">${esc(l.title || '')}</small></td>
       <td>${esc(l.neighborhood || '')}</td>
       <td>${l.rsf ? num(l.rsf) : ''}</td>
@@ -408,6 +428,7 @@ function refresh(){
   $('est').value = monthlyEst(editing) || '';
   $('latlng').value = editing.lat ? editing.lat.toFixed(5) + ', ' + editing.lng.toFixed(5) : '';
   $('dlg-status').innerHTML = `<span class="st ${esc(editing.status)}">${esc(editing.status)}</span>`;
+  updateMailedNote();
   const missing = [];
   if (doneCount(editing) < 5) missing.push((5 - doneCount(editing)) + ' checklist item' + (5 - doneCount(editing) === 1 ? '' : 's'));
   if (!(editing.photos || []).length) missing.push('a photo');
@@ -687,6 +708,77 @@ $('flyer-in').addEventListener('change', e => { const f = e.target.files[0]; e.t
 ['dragleave','drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
 $('drop').addEventListener('drop', e => importFlyer(e.dataTransfer.files[0]));
 $('new-flyer-btn').addEventListener('click', () => { openListing(null); $('flyer-in').click(); });
+
+/* ================= Email the broker ================= */
+const SIGN_OFF = 'Michael';
+const isWaiting = l => l.status === 'Draft' && !!l.broker_emailed_at && !l.chk_permission;
+const daysSince = d => Math.floor((Date.now() - new Date(d)) / 864e5);
+const agoText = d => { const n = daysSince(d); return n <= 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago'; };
+const normAddr = s => String(s || '').toLowerCase().replace(/[.,#]/g, ' ').replace(/\b(avenue|ave)\b/g, 'av').replace(/\b(street|st)\b/g, 'st').replace(/\s+/g, ' ').trim();
+function floorText(f){
+  f = String(f || '').trim(); if (!f) return '';
+  if (/^\d+$/.test(f)){ const n = +f, s = (n % 100 >= 11 && n % 100 <= 13) ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th'); return n + s + ' floor'; }
+  return /floor|fl\b|suite|ste\b|entire|part/i.test(f) ? f : 'floor ' + f;
+}
+const spaceLine = l => [floorText(l.floor) || 'the space', l.rsf ? num(l.rsf) + ' RSF' : ''].filter(Boolean).join(', ');
+function updateMailedNote(){
+  $('mailed-note').textContent = editing?.broker_emailed_at ? 'Emailed ' + agoText(editing.broker_emailed_at) + ' (' + new Date(editing.broker_emailed_at).toLocaleDateString() + ')' : 'Not emailed yet';
+}
+let mailSibs = [];
+function buildMail(){
+  const picked = [editing, ...mailSibs.filter(s => $('sib-' + s.id)?.checked)];
+  const first = (editing.contact_name || '').trim().split(/\s+/)[0] || 'there';
+  const addr = editing.address || 'your building';
+  const many = picked.length > 1;
+  $('mail-subj').value = addr + (many ? ' (' + picked.map(l => floorText(l.floor) || '?').join(', ') + ')' : editing.floor ? ', ' + floorText(editing.floor) : '');
+  $('mail-body').value =
+`Hi ${first},
+
+I came across your sublease${many ? 's' : ''} at ${addr}${many ? ':\n' + picked.map(l => '- ' + spaceLine(l)).join('\n') : (editing.floor ? ', ' + floorText(editing.floor) : '') + '.'}
+
+I'm focusing on smaller requirements at the moment and have clients who may be a good fit. Could you send me the latest flyer${many ? 's' : ''}, photos and floor plan${many ? 's' : ''}? And are you OK with me marketing ${many ? 'these spaces' : 'the space'} to my clients and in my advertising materials?
+
+Thanks,
+${SIGN_OFF}`;
+}
+$('mail-btn').addEventListener('click', () => {
+  readForm();
+  if (!editing.contact_email){ lf.elements.contact_email.focus(); $('mailed-note').textContent = 'Add the broker\'s email address first.'; return; }
+  const em = editing.contact_email.toLowerCase(), ad = normAddr(editing.address);
+  mailSibs = listings.filter(l => l.id !== editing.id && l.status === 'Draft' &&
+    ((l.contact_email || '').toLowerCase() === em || (ad && normAddr(l.address) === ad)));
+  $('mail-sibs').innerHTML = mailSibs.length ? `<div class="f"><label>Other drafts with this broker or in this building. Tick only the ones worth asking about:</label>${
+    mailSibs.map(s => `<label class="tog" style="margin:4px 0"><input type="checkbox" id="sib-${s.id}"> ${esc(s.address || '(no address)')}, ${esc(spaceLine(s))}${(s.contact_email || '').toLowerCase() !== em ? ` <small style="color:var(--warn)">(different broker: ${esc(s.contact_name || s.contact_email || 'unknown')}. Email them separately)</small>` : ''}${s.broker_emailed_at ? ` <small class="muted">(emailed ${agoText(s.broker_emailed_at)})</small>` : ''}</label>`).join('')}</div>` : '';
+  $('mail-sibs').querySelectorAll('input').forEach(i => i.addEventListener('change', buildMail));
+  $('mail-to').value = editing.contact_email; $('mail-msg').textContent = '';
+  buildMail(); $('mail-dlg').showModal();
+});
+async function markEmailed(){
+  const now = new Date().toISOString();
+  const others = mailSibs.filter(s => $('sib-' + s.id)?.checked);
+  editing.broker_emailed_at = now; lf.elements.chk_contacted.checked = true;
+  const ok = await persist();
+  for (const s of others){
+    try { const saved = await db.save({ ...s, broker_emailed_at: now, chk_contacted: true });
+      const i = listings.findIndex(l => l.id === saved.id); if (i >= 0) listings[i] = saved; }
+    catch (err){ console.error(err); }
+  }
+  renderListings(); updateMailedNote();
+  return ok;
+}
+$('mail-open').addEventListener('click', async () => {
+  const url = 'mailto:' + encodeURIComponent($('mail-to').value.trim()) + '?subject=' + encodeURIComponent($('mail-subj').value) + '&body=' + encodeURIComponent($('mail-body').value);
+  location.href = url;
+  await markEmailed();
+  $('mail-dlg').close();
+});
+$('mail-copy').addEventListener('click', async () => {
+  const txt = 'To: ' + $('mail-to').value + '\nSubject: ' + $('mail-subj').value + '\n\n' + $('mail-body').value;
+  try { await navigator.clipboard.writeText(txt); } catch { $('mail-body').select(); document.execCommand('copy'); }
+  await markEmailed();
+  $('mail-msg').className = 'msg ok'; $('mail-msg').textContent = 'Copied ✓ Paste it into a new email.';
+});
+$('mail-cancel').addEventListener('click', () => $('mail-dlg').close());
 
 /* ================= Inquiries ================= */
 ['k-filter','hide-handled'].forEach(id => $(id).addEventListener('change', renderInquiries));
