@@ -99,6 +99,7 @@
   .msg{font-size:13px;min-height:18px}
   .msg.err{color:var(--danger)} .msg.ok{color:var(--ok)}
   .pubwhy{font-size:12px;color:var(--warn)}
+  #amen label{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--ink);margin:3px 0}
 </style>
 </head>
 <body>
@@ -167,7 +168,7 @@
           <div class="f"><label>Size (RSF)</label><input name="rsf" inputmode="numeric"></div>
           <div class="f"><label>Rent low ($/RSF/yr)</label><input name="rent_low" inputmode="decimal"></div>
           <div class="f"><label>Rent high ($/RSF/yr)</label><input name="rent_high" inputmode="decimal"></div>
-          <div class="f"><label>Available</label><input name="available" placeholder="Immediately / March 2027"></div>
+          <div class="f"><label>Available from <span class="muted" style="font-weight:400">(blank = now)</span></label><input name="available_date" type="date"></div>
           <div class="f"><label>Sublease term ends</label><input name="term_ends" type="date"></div>
           <div class="f"><label>Est. monthly (auto)</label><input id="est" disabled></div>
           <div class="f"><label>Private offices</label><input name="offices" inputmode="numeric"></div>
@@ -176,6 +177,8 @@
           <div class="f s3"><label>Description</label><textarea name="description" rows="4" placeholder="Light, layout, build-out, furniture, amenities, building features…"></textarea></div>
         </div>
         <label class="tog"><input type="checkbox" name="furnished"> Furnished</label>
+        <label class="tog"><input type="checkbox" name="wired"> Internet and phones in place</label>
+        <div class="f"><label>Building and office features</label><div id="amen" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:2px 12px"></div></div>
         <label class="tog"><input type="checkbox" name="anonymous"> List anonymously <span class="muted" style="font-weight:400">(hides address &amp; floor; map pin blurred ~½ mile)</span></label>
         <div class="g">
           <div class="f"><label>Map position</label><input id="latlng" disabled placeholder="Not set"></div>
@@ -242,15 +245,16 @@
 <script>
 const CFG = window.OF_CONFIG || {};
 const CONFIGURED = /^https:\/\/.+\.supabase\.co/.test(CFG.SUPABASE_URL || '') && (CFG.SUPABASE_KEY || '').length > 20;
-const DEMO = !CONFIGURED;
+const DEMO = !CONFIGURED || new URLSearchParams(location.search).has('demo');
 const sb = CONFIGURED ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY) : null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = n => Number(n || 0).toLocaleString('en-US');
 const CHECKS = ['chk_contacted','chk_permission','chk_photos','chk_floorplan','chk_terms'];
 const NUMS = ['rsf','rent_low','rent_high','offices','conference','workstations'];
-const TEXTS = ['title','neighborhood','address','floor','available','term_ends','description','sublessor','contact_name','contact_email','contact_phone','listing_broker','costar_ref','permission_note','internal_notes'];
-const BOOLS = ['furnished','anonymous', ...CHECKS];
+const TEXTS = ['title','neighborhood','address','floor','available_date','term_ends','description','sublessor','contact_name','contact_email','contact_phone','listing_broker','costar_ref','permission_note','internal_notes'];
+const BOOLS = ['furnished','wired','anonymous', ...CHECKS];
+const AMENITIES = ['24/7 access','Lobby attendant','Kitchen / pantry','Outdoor space','Showers','Bike storage','Freight elevator','Pet friendly'];   // keep in step with index.html
 const BUCKET = 'listing-photos';
 
 let listings = [], inquiries = [], editing = null, tab = 'listings';
@@ -365,6 +369,7 @@ function openListing(l){
   TEXTS.forEach(k => lf.elements[k].value = editing[k] ?? '');
   NUMS.forEach(k => lf.elements[k].value = editing[k] ?? '');
   BOOLS.forEach(k => lf.elements[k].checked = !!editing[k]);
+  $('amen').innerHTML = AMENITIES.map(a => `<label class="tog" style="margin:2px 0"><input type="checkbox" data-amen="${esc(a)}" ${(editing.amenities || []).includes(a) ? 'checked' : ''}> ${esc(a)}</label>`).join('');
   $('dlg-title').textContent = l ? (l.address || l.title || 'Listing') : 'New listing';
   $('del-btn').style.display = l ? '' : 'none';
   ['save-msg','geo-msg','up-msg'].forEach(id => { $(id).textContent = ''; $(id).className = 'msg'; });
@@ -375,6 +380,8 @@ function readForm(){
   TEXTS.forEach(k => { const v = lf.elements[k].value.trim(); editing[k] = v === '' ? null : v; });
   NUMS.forEach(k => { const v = lf.elements[k].value.replace(/[$,\s]/g, ''); editing[k] = v === '' || isNaN(Number(v)) ? null : Number(v); });
   BOOLS.forEach(k => editing[k] = lf.elements[k].checked);
+  editing.amenities = [...lf.querySelectorAll('[data-amen]:checked')].map(i => i.dataset.amen);
+  editing.available = editing.available_date ? new Date(editing.available_date + 'T00:00').toLocaleDateString('en-US', { month:'long', year:'numeric' }) : 'Immediately';
   if (editing.rsf != null) editing.rsf = Math.round(editing.rsf);
   ['offices','conference','workstations'].forEach(k => { if (editing[k] != null) editing[k] = Math.round(editing[k]); });
   return editing;

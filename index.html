@@ -4,17 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OfficeFinder NYC — Manhattan office subleases</title>
-<meta name="description" content="Browse Manhattan office subleases: often furnished, shorter terms, below direct rents. Search by neighborhood, size and monthly budget.">
+<meta name="description" content="Search Manhattan office subleases on a map. Filter by team size, monthly budget, neighborhood and move-in date. Often furnished, shorter terms, below direct rents.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   :root{
-    --ink:#14181f; --ink-2:#3b4250; --muted:#6b7280; --line:#e6e3dc;
-    --bg:#faf8f4; --card:#ffffff; --brand:#0f3d3a; --brand-2:#145550;
+    --ink:#14181f; --ink-2:#3b4250; --muted:#6b7280; --line:#e6e3dc; --line-2:#d6d2c8;
+    --bg:#faf8f4; --card:#fff; --brand:#0f3d3a; --brand-2:#145550; --brand-soft:#e3efed;
     --accent:#e2683c; --accent-soft:#fbe9e1; --ok:#1d7a4f;
-    --radius:14px; --shadow:0 1px 2px rgba(20,24,31,.06),0 6px 20px rgba(20,24,31,.06);
+    --radius:12px; --shadow:0 1px 2px rgba(20,24,31,.06),0 8px 24px rgba(20,24,31,.08);
+    --hdr:60px; --bar:58px;
   }
   *{box-sizing:border-box}
   html{scroll-behavior:smooth}
@@ -23,336 +24,411 @@
   button,input,select,textarea{font:inherit;color:inherit}
   button{cursor:pointer}
   .wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+  [hidden]{display:none!important}
 
   /* Header */
-  header.top{position:sticky;top:0;z-index:50;background:rgba(250,248,244,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
-  header.top .wrap{display:flex;align-items:center;gap:20px;height:64px}
-  .logo{display:flex;align-items:center;gap:9px;text-decoration:none;font-weight:700;letter-spacing:-.01em;font-size:18px}
-  .logo .mark{width:30px;height:30px;border-radius:8px;background:var(--brand);display:grid;place-items:center}
+  header.top{position:sticky;top:0;z-index:1000;height:var(--hdr);background:var(--brand);color:#fff}
+  header.top .in{height:100%;display:flex;align-items:center;gap:18px;padding:0 20px}
+  .logo{display:flex;align-items:center;gap:9px;text-decoration:none;font-weight:700;letter-spacing:-.01em;font-size:18px;color:#fff}
+  .logo .mark{width:30px;height:30px;border-radius:8px;background:#fff;display:grid;place-items:center}
   .logo .mark svg{width:17px;height:17px}
-  .logo b{color:var(--accent);font-weight:700}
-  nav.links{margin-left:auto;display:flex;gap:6px}
-  nav.links a{text-decoration:none;font-size:14px;font-weight:500;color:var(--ink-2);padding:8px 12px;border-radius:8px}
-  nav.links a:hover{background:#efece5}
-  nav.links a.cta{background:var(--ink);color:#fff}
-  nav.links a.cta:hover{background:#000}
-  @media (max-width:720px){ nav.links a:not(.cta){display:none} }
+  .logo b{color:#f6a07f}
+  .tagline{color:#b7d3cf;font-size:14px}
+  @media (max-width:900px){.tagline{display:none}}
+  nav.links{margin-left:auto;display:flex;gap:4px;align-items:center}
+  nav.links a,nav.links button{text-decoration:none;font-size:14px;font-weight:500;color:#dbe9e6;padding:8px 12px;border-radius:8px;background:none;border:0}
+  nav.links a:hover,nav.links button:hover{background:rgba(255,255,255,.1)}
+  @media (max-width:640px){nav.links .hide-sm{display:none}}
 
-  /* Hero */
-  .hero{background:var(--brand);color:#fff;padding:56px 0 92px;position:relative;overflow:hidden}
-  .hero::after{content:"";position:absolute;inset:0;background:
-    repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 64px),
-    repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 64px);pointer-events:none}
-  .hero .wrap{position:relative;z-index:1}
-  .eyebrow{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#f6b79c;margin-bottom:14px}
-  .hero h1{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:clamp(34px,5.4vw,58px);line-height:1.05;letter-spacing:-.02em;margin:0 0 16px;max-width:760px}
-  .hero p.lede{font-size:clamp(16px,2vw,19px);color:#cfe1de;max-width:620px;margin:0}
-  .proof{display:flex;flex-wrap:wrap;gap:22px;margin-top:26px;font-size:14px;color:#cfe1de}
-  .proof span{display:flex;align-items:center;gap:8px}
-  .proof i{width:7px;height:7px;border-radius:50%;background:var(--accent);display:inline-block}
-
-  /* Search panel */
-  .search{position:relative;z-index:5;margin-top:-56px}
-  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px;display:grid;grid-template-columns:1.3fr 1fr 1fr auto auto;gap:12px;align-items:end}
-  .panel label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:0 0 5px 2px}
-  .panel select{width:100%;height:46px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 12px}
-  .chk{display:flex;align-items:center;gap:8px;height:46px;padding:0 14px;border:1px solid var(--line);border-radius:10px;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer;user-select:none}
-  .chk input{accent-color:var(--brand);width:16px;height:16px}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 20px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-weight:600}
+  /* Filter bar */
+  .fbar{position:sticky;top:var(--hdr);z-index:900;background:#fff;border-bottom:1px solid var(--line)}
+  .fbar .in{height:var(--bar);display:flex;align-items:center;gap:8px;padding:0 20px}
+  .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0;align-items:center;padding:2px 0}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border:1px solid var(--line-2);border-radius:999px;background:#fff;font-size:14px;font-weight:500;white-space:nowrap}
+  .chip:hover{border-color:var(--ink-2)}
+  .chip svg{width:16px;height:16px;flex:none;opacity:.7}
+  .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+  .chip.on svg{opacity:1}
+  .chip .caret{font-size:10px;opacity:.6}
+  .chip.ghost{border-color:transparent;color:var(--brand);text-decoration:underline;text-underline-offset:3px;padding:0 8px}
+  .bar-right{display:flex;gap:8px;align-items:center;flex:none}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;padding:0 18px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-weight:600;white-space:nowrap}
   .btn:hover{filter:brightness(.95)}
   .btn.dark{background:var(--ink)}
-  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+  .btn.ghost{background:#fff;border:1px solid var(--line-2);color:var(--ink)}
   .btn.block{width:100%}
-  @media (max-width:900px){ .panel{grid-template-columns:1fr 1fr} .panel .full{grid-column:1/-1} }
+  .btn.sm{height:36px;padding:0 14px;font-size:14px}
+  @media (max-width:760px){ .bar-right .save-lbl{display:none} }
 
-  /* Results */
-  .results-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:34px 0 16px}
-  .results-head h2{font-size:22px;margin:0;letter-spacing:-.01em}
-  .results-head .count{color:var(--muted);font-size:14px}
-  .results-head .grow{flex:1}
-  .seg{display:inline-flex;background:#efece5;border-radius:10px;padding:3px}
-  .seg button{border:0;background:transparent;padding:7px 14px;border-radius:8px;font-size:14px;font-weight:500;color:var(--ink-2)}
-  .seg button.on{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.08);color:var(--ink)}
-  .sort{height:38px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 10px;font-size:14px}
+  /* Popover */
+  .pop{position:absolute;top:calc(var(--bar) - 4px);z-index:950;max-height:calc(100vh - var(--hdr) - var(--bar) - 16px);overflow-y:auto;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:16px;width:320px;max-width:calc(100vw - 24px)}
+  .pop h4{margin:0 0 10px;font-size:15px}
+  .pop .sub{color:var(--muted);font-size:13px;margin:-6px 0 12px}
+  .opts{display:flex;flex-wrap:wrap;gap:8px}
+  .opt{height:36px;padding:0 13px;border:1px solid var(--line-2);border-radius:999px;background:#fff;font-size:14px;font-weight:500}
+  .opt:hover{border-color:var(--ink-2)}
+  .opt.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .checks{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px}
+  .checks label,.ck{display:flex;align-items:center;gap:8px;font-size:14px;padding:5px 0;cursor:pointer}
+  .checks input,.ck input{width:17px;height:17px;accent-color:var(--brand);flex:none}
+  .pop .foot{display:flex;justify-content:space-between;align-items:center;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  .linkbtn{background:none;border:0;color:var(--brand);font-weight:600;font-size:14px;padding:0;text-decoration:underline;text-underline-offset:3px}
+  .pop .grp{margin-bottom:16px}
+  .pop .grp:last-of-type{margin-bottom:0}
+  .pop.wide{width:440px}
+  .rng{display:flex;gap:8px;align-items:center}
+  .rng input{width:100%;height:38px;border:1px solid var(--line-2);border-radius:9px;padding:0 10px}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px}
 
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;cursor:pointer;transition:transform .15s,box-shadow .15s;display:flex;flex-direction:column;text-align:left;padding:0}
-  .card:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+  /* Split view */
+  .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);height:calc(100vh - var(--hdr) - var(--bar));min-height:520px}
+  .listpane{overflow-y:auto;padding:16px 18px 30px;border-right:1px solid var(--line)}
+  .mappane{position:relative}
+  #map{position:absolute;inset:0;background:#e9e6df}
+  .lhead{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+  .lhead .count{font-weight:600}
+  .lhead .grow{flex:1}
+  .sort{height:36px;border:1px solid var(--line-2);border-radius:9px;background:#fff;padding:0 8px;font-size:14px}
+  .demo-note{background:var(--accent-soft);border:1px solid #f3c7b4;color:#8a3a1c;padding:9px 12px;border-radius:10px;font-size:13px;margin-bottom:12px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;cursor:pointer;text-align:left;padding:0;display:flex;flex-direction:column;transition:border-color .12s,box-shadow .12s}
+  .card:hover,.card.hl{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
   .card:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
-  .thumb{aspect-ratio:4/3;background:#e9e5dc;position:relative;overflow:hidden}
+  .thumb{aspect-ratio:16/10;background:#e9e5dc;position:relative;overflow:hidden}
   .thumb img{width:100%;height:100%;object-fit:cover;display:block}
-  .thumb .ph{position:absolute;inset:0;display:grid;place-items:center;color:#9a9385;font-size:13px;background:
-    linear-gradient(135deg,#ece8df,#ddd7ca)}
-  .thumb .ph svg{width:42px;height:42px;opacity:.55;display:block;margin:0 auto 6px}
-  .badges{position:absolute;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap}
-  .badge{font-size:12px;font-weight:600;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.95);color:var(--ink)}
+  .phd{position:absolute;inset:0;display:grid;place-items:center;color:#9a9385;font-size:13px;background:linear-gradient(135deg,#ece8df,#ddd7ca);text-align:center}
+  .phd svg{width:38px;height:38px;opacity:.55;display:block;margin:0 auto 4px}
+  .badges{position:absolute;top:9px;left:9px;display:flex;gap:5px;flex-wrap:wrap}
+  .badge{font-size:11.5px;font-weight:600;padding:3px 8px;border-radius:999px;background:rgba(255,255,255,.95);color:var(--ink)}
   .badge.hot{background:var(--accent);color:#fff}
-  .pcount{position:absolute;bottom:10px;right:10px;font-size:12px;font-weight:600;padding:3px 8px;border-radius:6px;background:rgba(20,24,31,.7);color:#fff}
-  .card .body{padding:14px 16px 16px;display:flex;flex-direction:column;gap:4px;flex:1}
-  .card .loc{font-size:13px;color:var(--muted);font-weight:500}
-  .card h3{margin:0;font-size:17px;letter-spacing:-.01em;line-height:1.3}
-  .card .facts{display:flex;gap:14px;font-size:14px;color:var(--ink-2);margin-top:6px}
-  .card .price{margin-top:auto;padding-top:12px;display:flex;align-items:baseline;justify-content:space-between;gap:10px;border-top:1px solid var(--line);margin-top:12px}
-  .card .price b{font-size:18px}
-  .card .price small{color:var(--muted);font-size:13px}
+  .badge.ok{background:#dcf3e6;color:var(--ok)}
+  .pcount{position:absolute;bottom:9px;right:9px;font-size:11.5px;font-weight:600;padding:2px 7px;border-radius:6px;background:rgba(20,24,31,.7);color:#fff}
+  .cbody{padding:12px 14px 14px;display:flex;flex-direction:column;gap:3px;flex:1}
+  .price{display:flex;align-items:baseline;gap:6px}
+  .price b{font-size:19px;letter-spacing:-.01em}
+  .price small{color:var(--muted);font-size:13px}
+  .cbody h3{margin:0;font-size:15px;line-height:1.3;font-weight:600}
+  .loc{font-size:13px;color:var(--muted)}
+  .facts{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:13px;color:var(--ink-2);margin-top:4px}
+  .facts span{display:inline-flex;align-items:center;gap:5px}
+  .facts svg{width:14px;height:14px;opacity:.6}
+  .sub-near{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);margin-top:6px}
+  .rt{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;font-size:10.5px;font-weight:700;color:#fff;flex:none}
+  .rts{display:inline-flex;gap:2px;flex-wrap:wrap}
+  .empty{padding:36px 22px;text-align:center;color:var(--muted);background:var(--card);border:1px dashed var(--line-2);border-radius:var(--radius)}
+  .empty b{color:var(--ink);display:block;font-size:17px;margin-bottom:6px}
+  .empty .btn{margin-top:14px}
 
-  .empty{padding:50px 20px;text-align:center;color:var(--muted);background:var(--card);border:1px dashed var(--line);border-radius:var(--radius)}
-  .empty b{color:var(--ink);display:block;font-size:17px;margin-bottom:4px}
-  #map{height:560px;border-radius:var(--radius);border:1px solid var(--line);overflow:hidden}
-  .demo-note{background:var(--accent-soft);border:1px solid #f3c7b4;color:#8a3a1c;padding:10px 14px;border-radius:10px;font-size:14px;margin-top:24px}
+  /* Map bits */
+  .pinwrap{background:none;border:0}
+  .pin{position:absolute;transform:translate(-50%,-115%);background:#fff;color:var(--ink);font:700 12.5px Inter,sans-serif;padding:5px 9px;border-radius:999px;box-shadow:0 1px 4px rgba(0,0,0,.3);white-space:nowrap;border:1.5px solid var(--brand);transition:background .1s}
+  .pin::after{content:"";position:absolute;left:50%;bottom:-6px;transform:translateX(-50%);border:6px solid transparent;border-top-color:var(--brand);border-bottom:0}
+  .pin.on{background:var(--brand);color:#fff;z-index:1000}
+  .pin.anon{border-style:dashed}
+  .mapctl{position:absolute;z-index:500;top:12px;left:12px;display:flex;flex-direction:column;gap:6px}
+  .mapctl label{display:flex;align-items:center;gap:7px;background:#fff;border-radius:9px;padding:7px 11px;font-size:13px;font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.2);cursor:pointer}
+  .mapctl input{accent-color:var(--brand);width:15px;height:15px}
+  .leaflet-container{font-family:Inter,sans-serif}
+  .leaflet-popup-content{margin:0;width:240px!important}
+  .leaflet-popup-content-wrapper{padding:0;overflow:hidden;border-radius:12px}
+  .mpop img,.mpop .phd{width:100%;height:120px;object-fit:cover;display:block;position:relative}
+  .mpop .b{padding:10px 12px 12px}
+  .mpop .b b{font-size:16px}
+  .mpop .b div{font-size:13px;color:var(--ink-2)}
+  .mpop .btn{margin-top:8px;height:34px;width:100%;font-size:13px}
+  .st-tip{font:12px Inter,sans-serif;padding:5px 8px}
+  .st-tip b{display:block;margin-bottom:3px}
 
-  /* Sections */
-  section.band{padding:72px 0}
-  section.band h2.big{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:clamp(28px,3.6vw,40px);letter-spacing:-.02em;margin:0 0 10px;line-height:1.1}
-  section.band p.sub{color:var(--ink-2);max-width:560px;margin:0 0 30px;font-size:17px}
-  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
-  .step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
-  .step .n{width:30px;height:30px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;margin-bottom:12px}
-  .step h3{margin:0 0 6px;font-size:17px}
+  /* Mobile: list or map */
+  .mtoggle{display:none}
+  @media (max-width:900px){
+    .split{grid-template-columns:1fr;height:auto;min-height:0}
+    .listpane{overflow:visible;border-right:0;padding:14px 14px 90px}
+    .mappane{display:none;height:calc(100vh - var(--hdr) - var(--bar))}
+    body.showmap .listpane{display:none}
+    body.showmap .mappane{display:block}
+    .mtoggle{display:flex;position:fixed;z-index:1100;left:50%;bottom:20px;transform:translateX(-50%);box-shadow:0 4px 14px rgba(0,0,0,.25);border-radius:999px;height:46px;padding:0 22px}
+    .fbar .in,header.top .in{padding:0 12px}
+  }
+
+  /* Sections below */
+  section.band{padding:64px 0}
+  .big{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:clamp(26px,3.4vw,38px);letter-spacing:-.02em;margin:0 0 10px;line-height:1.12}
+  p.lede{color:var(--ink-2);max-width:580px;margin:0 0 28px;font-size:17px}
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .step{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .step .n{width:28px;height:28px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:13px;margin-bottom:10px}
+  .step h3{margin:0 0 6px;font-size:16px}
   .step p{margin:0;color:var(--ink-2);font-size:15px}
-  @media (max-width:820px){ .steps{grid-template-columns:1fr} }
-
-  .split{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
-  @media (max-width:860px){ .split{grid-template-columns:1fr} }
-  .formcard{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
-  .formcard h3{margin:0 0 4px;font-size:19px}
-  .formcard p.hint{margin:0 0 16px;color:var(--muted);font-size:14px}
-  .f{margin-bottom:12px}
+  @media (max-width:820px){.steps{grid-template-columns:1fr}}
+  .twocol{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}
+  @media (max-width:860px){.twocol{grid-template-columns:1fr}}
+  .formcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+  .formcard h3{margin:0 0 4px;font-size:18px}
+  .formcard p.hint2{margin:0 0 14px;color:var(--muted);font-size:14px}
+  .f{margin-bottom:11px}
   .f label{display:block;font-size:13px;font-weight:600;margin-bottom:5px;color:var(--ink-2)}
-  .f input,.f select,.f textarea{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;background:#fff}
+  .f input,.f select,.f textarea{width:100%;border:1px solid var(--line-2);border-radius:10px;padding:10px 12px;background:#fff}
   .f input:focus,.f select:focus,.f textarea:focus{outline:2px solid var(--brand);border-color:var(--brand)}
-  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
   .formmsg{font-size:14px;margin-top:10px;min-height:20px}
   .formmsg.ok{color:var(--ok);font-weight:600}
   .formmsg.err{color:#b42318}
-  .dark-band{background:var(--ink);color:#fff}
-  .dark-band p.sub{color:#b8bec9}
+  .dark-band{background:var(--brand);color:#fff}
+  .dark-band p.lede{color:#cfe1de}
   .dark-band .formcard{color:var(--ink)}
-  .bullets{list-style:none;padding:0;margin:0;display:grid;gap:14px}
-  .bullets li{display:flex;gap:12px;align-items:flex-start;color:#d9dde4}
-  .bullets li b{color:#fff;display:block}
-  .bullets .tick{flex:none;width:24px;height:24px;border-radius:50%;background:var(--accent);display:grid;place-items:center;margin-top:2px}
-  .bullets .tick svg{width:13px;height:13px}
-
-  footer{border-top:1px solid var(--line);padding:30px 0 40px;color:var(--muted);font-size:13px}
+  .ticks{list-style:none;padding:0;margin:0;display:grid;gap:12px}
+  .ticks li{display:flex;gap:10px;align-items:flex-start}
+  .ticks .t{flex:none;width:22px;height:22px;border-radius:50%;background:var(--accent);display:grid;place-items:center;margin-top:2px}
+  .ticks .t svg{width:12px;height:12px}
+  footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--muted);font-size:13px}
   footer .wrap{display:flex;flex-wrap:wrap;gap:10px 30px;justify-content:space-between}
-  footer p{margin:0;max-width:640px}
+  footer p{margin:0;max-width:620px}
 
-  /* Detail dialog */
-  dialog#detail{border:0;padding:0;border-radius:18px;width:min(980px,96vw);max-height:94vh;box-shadow:0 30px 80px rgba(0,0,0,.3);background:var(--bg)}
-  dialog#detail::backdrop{background:rgba(20,24,31,.55)}
-  .d-close{position:absolute;top:12px;right:12px;z-index:3;width:38px;height:38px;border-radius:50%;border:0;background:rgba(255,255,255,.95);font-size:20px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.15)}
-  .gallery{position:relative;background:#1d2128;aspect-ratio:16/8;display:grid;place-items:center;overflow:hidden}
+  /* Dialogs */
+  dialog{border:0;padding:0;border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.3);background:var(--bg);color:var(--ink)}
+  dialog::backdrop{background:rgba(20,24,31,.55)}
+  .x{position:absolute;top:12px;right:12px;z-index:3;width:38px;height:38px;border-radius:50%;border:0;background:rgba(255,255,255,.95);font-size:22px;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+
+  /* Wizard */
+  #wiz{width:min(560px,94vw)}
+  .wz{padding:28px 28px 22px;position:relative}
+  .wz .prog{display:flex;gap:6px;margin-bottom:20px}
+  .wz .prog i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+  .wz .prog i.on{background:var(--accent)}
+  .wz h2{font-family:Fraunces,Georgia,serif;font-weight:600;font-size:27px;letter-spacing:-.02em;line-height:1.15;margin:0 0 6px}
+  .wz p{color:var(--ink-2);margin:0 0 18px}
+  .wz .opts .opt{height:44px;padding:0 18px;font-size:15px}
+  .wz .nav{display:flex;justify-content:space-between;align-items:center;margin-top:24px}
+  .wz .tip{background:var(--brand-soft);color:var(--brand);border-radius:10px;padding:10px 12px;font-size:14px;margin-top:14px}
+
+  /* Detail */
+  #detail{width:min(1020px,96vw);max-height:94vh}
+  .gallery{position:relative;background:#1d2128;aspect-ratio:16/7;display:grid;place-items:center;overflow:hidden}
   .gallery img{width:100%;height:100%;object-fit:contain}
-  .gallery .ph{color:#9aa1ad;font-size:14px}
-  .gnav{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.9);font-size:20px}
+  .gallery .phd{background:#262b33;color:#9aa1ad}
+  .gnav{position:absolute;top:50%;transform:translateY(-50%);width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.9);font-size:22px}
   .gnav.prev{left:12px}.gnav.next{right:12px}
   .gcount{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.6);color:#fff;font-size:12px;padding:3px 10px;border-radius:999px}
-  .d-body{display:grid;grid-template-columns:1.5fr 1fr;gap:26px;padding:24px}
-  @media (max-width:820px){ .d-body{grid-template-columns:1fr} .gallery{aspect-ratio:4/3} }
-  .d-body .loc{color:var(--muted);font-weight:500;font-size:14px}
-  .d-body h2{margin:2px 0 14px;font-size:26px;letter-spacing:-.02em;line-height:1.2}
-  .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px}
-  .kv div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
-  .kv small{display:block;color:var(--muted);font-size:12px;font-weight:500}
-  .kv b{font-size:16px}
+  .dbody{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:26px;padding:22px 24px 28px}
+  @media (max-width:820px){.dbody{grid-template-columns:1fr;padding:18px}.gallery{aspect-ratio:4/3}}
+  .dbody h2{margin:2px 0 4px;font-size:25px;letter-spacing:-.02em;line-height:1.2}
+  .dsec{margin-top:22px}
+  .dsec h3{font-size:15px;margin:0 0 10px}
+  .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  @media (max-width:520px){.kv{grid-template-columns:1fr 1fr}}
+  .kv div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+  .kv small{display:block;color:var(--muted);font-size:12px}
+  .kv b{font-size:15px}
   .desc{color:var(--ink-2);white-space:pre-line}
-  .plan{margin-top:18px}
-  .plan img{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:zoom-in}
-  .plan a.pdf{display:inline-flex;gap:8px;align-items:center;font-weight:600;text-decoration:none;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:#fff}
-  .d-side .pricebox{background:var(--brand);color:#fff;border-radius:var(--radius);padding:18px;margin-bottom:14px}
-  .pricebox small{color:#b7d3cf;font-size:13px}
-  .pricebox .big{font-size:26px;font-weight:700;letter-spacing:-.01em}
-  .pricebox .psf{color:#cfe1de;font-size:14px}
+  .plan img{width:100%;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:zoom-in;display:block}
+  .plan a.pdf{display:inline-flex;gap:8px;align-items:center;font-weight:600;text-decoration:none;padding:10px 14px;border:1px solid var(--line-2);border-radius:10px;background:#fff}
+  .amen{display:flex;flex-wrap:wrap;gap:6px}
+  .amen span{font-size:13px;background:#fff;border:1px solid var(--line);border-radius:999px;padding:4px 10px}
+  .subs{display:grid;gap:6px}
+  .subs div{display:flex;align-items:center;gap:8px;font-size:14px}
+  .subs small{color:var(--muted);margin-left:auto}
+  .dside{position:sticky;top:0;align-self:start}
+  .cost{background:var(--brand);color:#fff;border-radius:14px;padding:18px;margin-bottom:12px}
+  .cost small{color:#b7d3cf;font-size:13px}
+  .cost .big2{font-size:27px;font-weight:700;letter-spacing:-.01em;line-height:1.2}
+  .cost table{width:100%;margin-top:12px;border-top:1px solid rgba(255,255,255,.15);font-size:13.5px;border-collapse:collapse}
+  .cost td{padding:6px 0;color:#dbe9e6}
+  .cost td:last-child{text-align:right;color:#fff;font-weight:600}
   .seg2{display:flex;gap:6px;margin-bottom:12px}
-  .seg2 button{flex:1;height:38px;border:1px solid var(--line);background:#fff;border-radius:9px;font-size:14px;font-weight:600}
+  .seg2 button{flex:1;height:38px;border:1px solid var(--line-2);background:#fff;border-radius:9px;font-size:14px;font-weight:600}
   .seg2 button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-  .anon-note{font-size:13px;color:var(--muted);margin-top:8px}
+  .mcta{display:none}
+  @media (max-width:820px){
+    .dside{position:static}
+    .mcta{display:flex;position:sticky;bottom:0;z-index:4;padding:10px 14px;background:#fff;border-top:1px solid var(--line);gap:10px;align-items:center}
+    .mcta div{flex:1;font-size:13px;color:var(--muted)} .mcta b{display:block;color:var(--ink);font-size:16px}
+  }
 </style>
 </head>
 <body>
 
-<header class="top">
-  <div class="wrap">
-    <a class="logo" href="#top" aria-label="OfficeFinder NYC home">
-      <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg></span>
-      <span>OfficeFinder<b>NYC</b></span>
-    </a>
-    <nav class="links">
-      <a href="#browse">Browse spaces</a>
-      <a href="#how">How it works</a>
-      <a href="#list">List your sublease</a>
-      <a class="cta" href="#alerts">Get alerts</a>
-    </nav>
-  </div>
-</header>
+<header class="top"><div class="in">
+  <a class="logo" href="./" aria-label="OfficeFinder NYC home">
+    <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="#0f3d3a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2"/></svg></span>
+    <span>OfficeFinder<b>NYC</b></span>
+  </a>
+  <span class="tagline">Manhattan office subleases</span>
+  <nav class="links">
+    <button type="button" id="help-btn">Help me choose</button>
+    <a class="hide-sm" href="#how">How it works</a>
+    <a class="hide-sm" href="#list">List your space</a>
+  </nav>
+</div></header>
 
-<div id="top" class="hero">
-  <div class="wrap">
-    <span class="eyebrow">Manhattan office subleases</span>
-    <h1>Your own office, without the ten-year lease.</h1>
-    <p class="lede">Browse sublease spaces across Manhattan: often furnished, shorter terms, and priced below direct rents. Search on your own, tour when you're ready.</p>
-    <div class="proof">
-      <span><i></i>Real photos &amp; floor plans</span>
-      <span><i></i>Estimated monthly cost on every space</span>
-      <span><i></i>Free to search, free to tour</span>
+<div class="fbar" id="fbar"><div class="in">
+  <div class="chips" id="chips">
+    <button type="button" class="chip" data-f="team"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg><span>Team size</span><span class="caret">▼</span></button>
+    <button type="button" class="chip" data-f="budget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M16.5 7.5c-.8-1.3-2.4-2-4.5-2-2.6 0-4.5 1.3-4.5 3.2 0 4.6 9.5 2.4 9.5 7.1 0 2-2 3.3-4.8 3.3-2.3 0-4-.8-4.8-2.2"/></svg><span>Monthly budget</span><span class="caret">▼</span></button>
+    <button type="button" class="chip" data-f="hoods"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.3-7-11.5a7 7 0 0114 0C19 14.7 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Neighborhood</span><span class="caret">▼</span></button>
+    <button type="button" class="chip" data-f="movein"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span>Move-in</span><span class="caret">▼</span></button>
+    <button type="button" class="chip" data-f="more"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span>More filters</span><span class="caret">▼</span></button>
+    <button type="button" class="chip ghost" id="clear-all" hidden>Clear all</button>
+  </div>
+  <div class="bar-right">
+    <button type="button" class="btn sm" id="save-btn" title="Email me new offices that match"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"><path d="M6 8a6 6 0 0112 0c0 7 3 8 3 8H3s3-1 3-8M10.3 20a1.9 1.9 0 003.4 0"/></svg><span class="save-lbl">Save search</span></button>
+  </div>
+  <div class="pop" id="pop" hidden></div>
+</div></div>
+
+<div class="split">
+  <div class="listpane" id="listpane">
+    <div class="demo-note" id="demo-note" hidden>Preview mode: these are <b>sample offices</b> so you can see the design.</div>
+    <div class="lhead">
+      <span class="count" id="count"></span>
+      <span class="grow"></span>
+      <select class="sort" id="sort" aria-label="Sort">
+        <option value="fit">Best match</option>
+        <option value="price">Lowest monthly cost</option>
+        <option value="new">Newest</option>
+        <option value="size-desc">Largest first</option>
+        <option value="size-asc">Smallest first</option>
+      </select>
+    </div>
+    <div id="results"></div>
+  </div>
+  <div class="mappane" id="mappane">
+    <div id="map"></div>
+    <div class="mapctl">
+      <label><input type="checkbox" id="inmap"> Search as I move the map</label>
+      <label><input type="checkbox" id="subon" checked> Subway stations</label>
     </div>
   </div>
 </div>
+<button type="button" class="btn dark mtoggle" id="mtoggle">Map</button>
 
-<div class="wrap search">
-  <form class="panel" id="filters" onsubmit="return false">
-    <div class="full-sm">
-      <label for="f-hood">Neighborhood</label>
-      <select id="f-hood"><option value="">All of Manhattan</option></select>
+<section class="band" id="how"><div class="wrap">
+  <h2 class="big">Outgrowing your coworking space?</h2>
+  <p class="lede">A sublease is an office another company has leased and no longer needs. They're often built out, furnished and ready to move into, with a shorter commitment and rent below new leases.</p>
+  <div class="steps">
+    <div class="step"><div class="n">1</div><h3>Search on your own</h3><p>Filter by team size, monthly budget, neighborhood and move-in date. Every office shows photos, a floor plan and the estimated monthly cost.</p></div>
+    <div class="step"><div class="n">2</div><h3>Tour what you like</h3><p>Request a tour in one click. We arrange it with the current tenant and walk you through the space, the term and the costs.</p></div>
+    <div class="step"><div class="n">3</div><h3>Move in fast</h3><p>Subleases often close in weeks, not months. We handle the paperwork with the tenant and landlord.</p></div>
+  </div>
+</div></section>
+
+<section class="band dark-band" id="alerts"><div class="wrap twocol">
+  <div>
+    <h2 class="big">Not seeing the right office yet?</h2>
+    <p class="lede">New subleases come up every week, and some tenants prefer not to advertise publicly. Tell us what you need and we'll email you matching offices.</p>
+    <ul class="ticks">
+      <li><span class="t"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span>Only offices that fit your size, area and budget</span></li>
+      <li><span class="t"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span>Includes off-market spaces</span></li>
+      <li><span class="t"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span>Unsubscribe anytime. Just reply "stop"</span></li>
+    </ul>
+  </div>
+  <form class="formcard" id="alert-form" novalidate>
+    <h3>Tell us what you need</h3>
+    <p class="hint2">Takes 20 seconds.</p>
+    <div class="row2">
+      <div class="f"><label for="a-name">Name</label><input id="a-name" name="name" autocomplete="name"></div>
+      <div class="f"><label for="a-company">Company</label><input id="a-company" name="company" autocomplete="organization"></div>
     </div>
-    <div>
-      <label for="f-size">Team size / space</label>
-      <select id="f-size">
-        <option value="">Any size</option>
-        <option value="0-2500">Up to 15 people (≤ 2,500 RSF)</option>
-        <option value="2500-5000">15–30 people (2,500–5,000 RSF)</option>
-        <option value="5000-10000">30–60 people (5,000–10,000 RSF)</option>
-        <option value="10000-999999">60+ people (10,000+ RSF)</option>
-      </select>
+    <div class="f"><label for="a-email">Work email *</label><input id="a-email" name="email" type="email" autocomplete="email"></div>
+    <div class="row2">
+      <div class="f"><label for="a-team">Team size</label><select id="a-team" name="team_size"><option value="">Select</option><option>1–5</option><option>6–10</option><option>11–20</option><option>21–35</option><option>36–60</option><option>60+</option></select></div>
+      <div class="f"><label for="a-when">Move-in</label><select id="a-when" name="when"><option value="">Select</option><option>ASAP</option><option>1–3 months</option><option>3–6 months</option><option>6+ months</option></select></div>
     </div>
-    <div>
-      <label for="f-budget">Monthly budget</label>
-      <select id="f-budget">
-        <option value="">Any budget</option>
-        <option value="10000">Up to $10k / month</option>
-        <option value="20000">Up to $20k / month</option>
-        <option value="35000">Up to $35k / month</option>
-        <option value="60000">Up to $60k / month</option>
-      </select>
-    </div>
-    <label class="chk"><input type="checkbox" id="f-furn"> Furnished only</label>
-    <button class="btn full" type="button" id="f-go">Search</button>
+    <div class="f"><label for="a-msg">Neighborhoods, budget, must-haves</label><input id="a-msg" name="message" placeholder="Flatiron or NoMad, under $20k/month, 2 conference rooms"></div>
+    <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button class="btn block" type="submit">Email me matching offices</button>
+    <div class="formmsg" role="status"></div>
   </form>
-</div>
+</div></section>
 
-<main class="wrap" id="browse">
-  <div id="demo-note" class="demo-note" hidden>Preview mode: these are <b>sample listings</b> so you can see the design. Real listings will appear once the database is connected in <code>config.js</code>.</div>
-  <div class="results-head">
-    <h2>Available spaces</h2>
-    <span class="count" id="count"></span>
-    <span class="grow"></span>
-    <select class="sort" id="sort" aria-label="Sort">
-      <option value="new">Newest</option>
-      <option value="price">Lowest monthly cost</option>
-      <option value="size-asc">Smallest first</option>
-      <option value="size-desc">Largest first</option>
-    </select>
-    <div class="seg" role="tablist">
-      <button type="button" class="on" id="v-grid">Grid</button>
-      <button type="button" id="v-map">Map</button>
+<section class="band" id="list"><div class="wrap twocol">
+  <div>
+    <h2 class="big">Have office space you're not using?</h2>
+    <p class="lede">List your sublease with us. We photograph it, put it in front of growing companies, and handle tours. List anonymously if you'd rather not announce it.</p>
+    <ul class="ticks">
+      <li><span class="t"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Photos and floor plan.</b> We come to you.</span></li>
+      <li><span class="t"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Anonymous option.</b> No company name or exact floor shown.</span></li>
+      <li><span class="t"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span><b>You approve everything.</b> Nothing goes live until you say so.</span></li>
+    </ul>
+  </div>
+  <form class="formcard" id="list-form" novalidate>
+    <h3>Tell us about your office</h3>
+    <p class="hint2">We'll reply within one business day.</p>
+    <div class="row2">
+      <div class="f"><label for="l-name">Name</label><input id="l-name" name="name" autocomplete="name"></div>
+      <div class="f"><label for="l-company">Company</label><input id="l-company" name="company" autocomplete="organization"></div>
+    </div>
+    <div class="row2">
+      <div class="f"><label for="l-email">Email *</label><input id="l-email" name="email" type="email" autocomplete="email"></div>
+      <div class="f"><label for="l-phone">Phone</label><input id="l-phone" name="phone" type="tel" autocomplete="tel"></div>
+    </div>
+    <div class="f"><label for="l-msg">Address, size and when it's available</label><textarea id="l-msg" name="message" rows="3" placeholder="250 Park Ave S, 8th floor, about 6,000 RSF, available April"></textarea></div>
+    <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button class="btn dark block" type="submit">Submit my office</button>
+    <div class="formmsg" role="status"></div>
+  </form>
+</div></section>
+
+<footer><div class="wrap">
+  <p><b style="color:var(--ink)">OfficeFinder NYC</b> · Manhattan office subleases. <span id="disclosure"></span> <span id="contact"></span></p>
+  <p>Information is from sources believed reliable but is not guaranteed and is subject to errors, omissions, prior lease, price change or withdrawal without notice. Monthly costs are estimates based on the rent range shown and exclude electricity, taxes and other charges. Team-size fits are approximate. Subway data: MTA.</p>
+</div></footer>
+
+<!-- 3-question start -->
+<dialog id="wiz" aria-label="Find your office">
+  <div class="wz">
+    <button class="x" type="button" id="wiz-x" aria-label="Close">×</button>
+    <div class="prog"><i></i><i></i><i></i></div>
+    <div id="wiz-body"></div>
+    <div class="nav">
+      <button type="button" class="linkbtn" id="wiz-back">Back</button>
+      <div style="display:flex;gap:10px;align-items:center">
+        <button type="button" class="linkbtn" id="wiz-skip">Skip</button>
+        <button type="button" class="btn" id="wiz-next">Next</button>
+      </div>
     </div>
   </div>
-  <div id="results"></div>
-  <div id="map" hidden></div>
-</main>
+</dialog>
 
-<section class="band" id="how">
-  <div class="wrap">
-    <h2 class="big">Outgrowing your coworking space?</h2>
-    <p class="sub">Subleases are offices another company has signed a lease on and no longer needs. They're often built out, furnished and ready to move into, for a fraction of the commitment.</p>
-    <div class="steps">
-      <div class="step"><div class="n">1</div><h3>Search on your own</h3><p>Filter by neighborhood, team size and monthly budget. Every listing shows real photos, a floor plan and an estimated monthly cost.</p></div>
-      <div class="step"><div class="n">2</div><h3>Tour what you like</h3><p>Request a tour in one click. We set it up with the current tenant and walk you through the space, the term and the costs.</p></div>
-      <div class="step"><div class="n">3</div><h3>Move in, fast</h3><p>Subleases typically close in weeks, not months. We handle the paperwork with the tenant and landlord, at no cost to you.</p></div>
+<!-- Save search -->
+<dialog id="savedlg" aria-label="Save this search" style="width:min(440px,94vw)">
+  <form class="wz" id="save-form" novalidate>
+    <button class="x" type="button" id="save-x" aria-label="Close">×</button>
+    <h2 style="font-size:24px">Get new matches by email</h2>
+    <p id="save-sum" style="font-size:14px"></p>
+    <div class="f"><label for="s-email">Email *</label><input id="s-email" name="email" type="email" autocomplete="email"></div>
+    <div class="row2">
+      <div class="f"><label for="s-name">Name</label><input id="s-name" name="name" autocomplete="name"></div>
+      <div class="f"><label for="s-company">Company</label><input id="s-company" name="company" autocomplete="organization"></div>
     </div>
-  </div>
-</section>
+    <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <button class="btn block" type="submit">Save search</button>
+    <div class="formmsg" role="status"></div>
+  </form>
+</dialog>
 
-<section class="band dark-band" id="alerts">
-  <div class="wrap split">
-    <div>
-      <h2 class="big">Get new spaces before they're gone.</h2>
-      <p class="sub">The best subleases go quickly. Tell us what you need and we'll email you when a matching space comes up.</p>
-      <ul class="bullets">
-        <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Only what matches</b>Your size, neighborhood and budget. No spam.</span></li>
-        <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Off-market spaces too</b>Some tenants prefer not to advertise publicly.</span></li>
-        <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span><b>Unsubscribe anytime</b>Just reply "stop".</span></li>
-      </ul>
-    </div>
-    <form class="formcard" id="alert-form" novalidate>
-      <h3>Email me matching spaces</h3>
-      <p class="hint">Takes 20 seconds.</p>
-      <div class="row2">
-        <div class="f"><label for="a-name">Name</label><input id="a-name" name="name" autocomplete="name"></div>
-        <div class="f"><label for="a-company">Company</label><input id="a-company" name="company" autocomplete="organization"></div>
-      </div>
-      <div class="f"><label for="a-email">Work email *</label><input id="a-email" name="email" type="email" autocomplete="email" required></div>
-      <div class="row2">
-        <div class="f"><label for="a-team">Team size</label>
-          <select id="a-team" name="team_size"><option value="">Select…</option><option>1–10</option><option>10–25</option><option>25–50</option><option>50–100</option><option>100+</option></select></div>
-        <div class="f"><label for="a-when">Move-in</label>
-          <select id="a-when" name="when"><option value="">Select…</option><option>ASAP</option><option>1–3 months</option><option>3–6 months</option><option>6+ months</option></select></div>
-      </div>
-      <div class="f"><label for="a-msg">Neighborhoods / anything else</label><input id="a-msg" name="message" placeholder="e.g. Flatiron or NoMad, need 2 conference rooms"></div>
-      <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-      <button class="btn block" type="submit">Send me spaces</button>
-      <div class="formmsg" role="status"></div>
-    </form>
-  </div>
-</section>
-
-<section class="band" id="list">
-  <div class="wrap split">
-    <div>
-      <h2 class="big">Have space you're not using?</h2>
-      <p class="sub">List your sublease with us. We photograph it, put it in front of growing companies, and handle tours. List anonymously if you'd rather not announce it.</p>
-      <ul class="bullets" style="--c:var(--ink-2)">
-        <li style="color:var(--ink-2)"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span><b style="color:var(--ink)">Professional photos &amp; floor plan</b>We come to you.</span></li>
-        <li style="color:var(--ink-2)"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span><b style="color:var(--ink)">Anonymous option</b>No company name or exact floor shown.</span></li>
-        <li style="color:var(--ink-2)"><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3"><path d="M5 12l5 5 9-10"/></svg></span><span><b style="color:var(--ink)">You approve everything</b>Nothing goes live until you say so.</span></li>
-      </ul>
-    </div>
-    <form class="formcard" id="list-form" novalidate>
-      <h3>Tell us about your space</h3>
-      <p class="hint">We'll reply within one business day.</p>
-      <div class="row2">
-        <div class="f"><label for="l-name">Name</label><input id="l-name" name="name" autocomplete="name"></div>
-        <div class="f"><label for="l-company">Company</label><input id="l-company" name="company" autocomplete="organization"></div>
-      </div>
-      <div class="row2">
-        <div class="f"><label for="l-email">Email *</label><input id="l-email" name="email" type="email" autocomplete="email"></div>
-        <div class="f"><label for="l-phone">Phone</label><input id="l-phone" name="phone" type="tel" autocomplete="tel"></div>
-      </div>
-      <div class="f"><label for="l-msg">Address, size, and when it's available</label><textarea id="l-msg" name="message" rows="3" placeholder="e.g. 250 Park Ave S, 8th floor, ~6,000 RSF, available April"></textarea></div>
-      <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-      <button class="btn dark block" type="submit">Submit my space</button>
-      <div class="formmsg" role="status"></div>
-    </form>
-  </div>
-</section>
-
-<footer>
-  <div class="wrap">
-    <p><b style="color:var(--ink)">OfficeFinder NYC</b> · Manhattan office subleases. <span id="disclosure"></span> <span id="contact"></span></p>
-    <p>Information is from sources believed reliable but is not guaranteed and is subject to errors, omissions, prior lease, price change or withdrawal without notice. Monthly costs are estimates based on the rent range shown and exclude electricity, taxes and other charges.</p>
-  </div>
-</footer>
-
-<!-- Listing detail -->
-<dialog id="detail" aria-label="Listing details">
+<!-- Office detail -->
+<dialog id="detail" aria-label="Office details">
   <div style="position:relative">
-    <button class="d-close" type="button" id="d-close" aria-label="Close">×</button>
+    <button class="x" type="button" id="d-x" aria-label="Close">×</button>
     <div class="gallery" id="d-gallery"></div>
-    <div class="d-body">
+    <div class="dbody">
       <div>
         <div class="loc" id="d-loc"></div>
         <h2 id="d-title"></h2>
-        <div class="kv" id="d-kv"></div>
-        <div class="desc" id="d-desc"></div>
-        <div class="plan" id="d-plan"></div>
+        <div class="dsec"><div class="kv" id="d-kv"></div></div>
+        <div class="dsec plan" id="d-plan"></div>
+        <div class="dsec" id="d-desc-sec"><h3>About this office</h3><div class="desc" id="d-desc"></div></div>
+        <div class="dsec" id="d-amen-sec"><h3>Features</h3><div class="amen" id="d-amen"></div></div>
+        <div class="dsec" id="d-sub-sec"><h3>Nearby subway</h3><div class="subs" id="d-subs"></div></div>
       </div>
-      <div class="d-side">
-        <div class="pricebox" id="d-price"></div>
-        <form class="formcard" id="tour-form" novalidate style="box-shadow:none">
+      <div class="dside">
+        <div class="cost" id="d-cost"></div>
+        <form class="formcard" id="tour-form" novalidate>
           <div class="seg2">
-            <button type="button" class="on" data-kind="tour">Request a tour</button>
+            <button type="button" class="on" data-kind="tour">Book a tour</button>
             <button type="button" data-kind="question">Ask a question</button>
           </div>
           <div class="f"><label for="t-name">Name *</label><input id="t-name" name="name" autocomplete="name"></div>
@@ -362,33 +438,43 @@
             <div class="f"><label for="t-team">Team size</label><input id="t-team" name="team_size" inputmode="numeric"></div>
           </div>
           <div class="f"><label for="t-company">Company</label><input id="t-company" name="company" autocomplete="organization"></div>
-          <div class="f"><label for="t-msg" id="t-msg-label">Best days / times to tour</label><textarea id="t-msg" name="message" rows="2"></textarea></div>
+          <div class="f"><label for="t-msg" id="t-msg-label">Best days and times to tour</label><textarea id="t-msg" name="message" rows="2"></textarea></div>
           <div class="hp" aria-hidden="true"><label>Leave empty<input name="website" tabindex="-1" autocomplete="off"></label></div>
-          <button class="btn block" type="submit" id="t-submit">Request a tour</button>
+          <button class="btn block" type="submit" id="t-submit">Book a tour</button>
           <div class="formmsg" role="status"></div>
         </form>
       </div>
     </div>
+    <div class="mcta"><div><b id="m-price"></b>estimated per month</div><button type="button" class="btn" id="m-tour">Book a tour</button></div>
   </div>
 </dialog>
 
 <script src="config.js"></script>
+<script src="subways.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const CFG = window.OF_CONFIG || {};
-const CONFIGURED = /^https:\/\/.+\.supabase\.co/.test(CFG.SUPABASE_URL || '') && (CFG.SUPABASE_KEY || '').length > 20;
+const CONFIGURED = /^https:\/\/.+\.supabase\.co/.test(CFG.SUPABASE_URL || '') && (CFG.SUPABASE_KEY || '').length > 20 && !!window.supabase;
 const DEMO = !CONFIGURED || new URLSearchParams(location.search).has('demo');
 const sb = CONFIGURED ? supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY) : null;
+const HAS_MAP = !!window.L;
 const $ = id => document.getElementById(id);
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
 
-/* ---------- Where did this visitor come from? (?src=wework-bryant-park on each QR code) ---------- */
-let srcMemo = null;
-(function trackSource(){
-  const s = new URLSearchParams(location.search).get('src');
-  try { if (s && !localStorage.getItem('of_src')) localStorage.setItem('of_src', s.slice(0,100)); } catch { srcMemo = s ? s.slice(0,100) : null; }
-})();
-const SOURCE = () => { try { return localStorage.getItem('of_src') || srcMemo || 'website'; } catch { return srcMemo || 'website'; } };
+/* ---------- Where did this visitor come from? (each QR code adds ?src=...) ---------- */
+let srcMemo = new URLSearchParams(location.search).get('src');
+if (srcMemo){ srcMemo = srcMemo.slice(0,100); if (!store.get('of_src')) store.set('of_src', srcMemo); }
+const SOURCE = () => store.get('of_src') || srcMemo || 'website';
+
+/* ---------- Constants ---------- */
+const AMENITIES = ['24/7 access','Lobby attendant','Kitchen / pantry','Outdoor space','Showers','Bike storage','Freight elevator','Pet friendly'];
+const TEAM_OPTS = [[5,'1–5'],[10,'6–10'],[20,'11–20'],[35,'21–35'],[60,'36–60'],[90,'60+']];
+const BUDGET_OPTS = [[7500,'Up to $7.5k'],[12500,'Up to $12.5k'],[20000,'Up to $20k'],[30000,'Up to $30k'],[50000,'Up to $50k'],[80000,'Up to $80k']];
+const MOVEIN_OPTS = [[0,'Now'],[1,'Within 1 month'],[3,'Within 3 months'],[6,'Within 6 months']];
+const TERM_OPTS = [[0,'Any'],[12,'1+ year'],[24,'2+ years'],[36,'3+ years']];
+const ROUTE_COLORS = {'1':'#EE352E','2':'#EE352E','3':'#EE352E','4':'#00933C','5':'#00933C','6':'#00933C','7':'#B933AD','A':'#0039A6','C':'#0039A6','E':'#0039A6','B':'#FF6319','D':'#FF6319','F':'#FF6319','M':'#FF6319','G':'#6CBE45','J':'#996633','Z':'#996633','L':'#A7A9AC','N':'#FCCC0A','Q':'#FCCC0A','R':'#FCCC0A','W':'#FCCC0A','S':'#808183'};
+const STATIONS = (window.OF_SUBWAY || []).map(s => ({ name:s[0], lat:s[1], lng:s[2], routes:String(s[3]).split(' ').filter(Boolean) }));
 
 /* ---------- Helpers ---------- */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -396,227 +482,458 @@ const safeUrl = u => /^https:\/\//i.test(u || '') ? u : '';
 const num = n => Number(n || 0).toLocaleString('en-US');
 const money = n => '$' + Math.round(n).toLocaleString('en-US');
 const moneyK = n => n >= 1000 ? '$' + (n/1000).toFixed(n >= 100000 ? 0 : 1).replace(/\.0$/,'') + 'k' : money(n);
+const today = (() => { const d = new Date(); d.setHours(0,0,0,0); return d; })();
+const addMonths = m => { const d = new Date(today); d.setMonth(d.getMonth() + m); return d; };
 function monthly(l){
   if (!l.rsf || (!l.rent_low && !l.rent_high)) return null;
   const lo = (l.rent_low || l.rent_high) * l.rsf / 12, hi = (l.rent_high || l.rent_low) * l.rsf / 12;
   return { lo, hi };
 }
 function monthlyText(l, short){
-  const m = monthly(l); if (!m) return 'Ask for pricing';
+  const m = monthly(l); if (!m) return 'Ask for price';
   const f = short ? moneyK : money;
-  return Math.round(m.lo) === Math.round(m.hi) ? f(m.lo) : f(m.lo) + '–' + f(m.hi);
+  return Math.round(m.lo/100) === Math.round(m.hi/100) ? f(m.lo) : f(m.lo) + '–' + f(m.hi);
 }
 function psfText(l){
   if (!l.rent_low && !l.rent_high) return '';
   const lo = l.rent_low || l.rent_high, hi = l.rent_high || l.rent_low;
   return lo === hi ? '$' + num(lo) + '/RSF/yr' : '$' + num(lo) + '–$' + num(hi) + '/RSF/yr';
 }
-const people = rsf => rsf ? '~' + Math.max(1, Math.round(rsf / 175)) + ' people' : '';
-function locText(l){
-  const parts = [l.neighborhood];
-  if (!l.anonymous && l.address) parts.push(l.address);
-  if (!l.anonymous && l.floor) parts.push('Floor ' + String(l.floor).replace(/^floor\s*/i,''));
-  return parts.filter(Boolean).join(' · ');
+function fits(l){
+  const o = Number(l.offices) || 0, w = Number(l.workstations) || 0;
+  if (o || w) return { lo: Math.max(1, o + w), hi: Math.max(1, o * 2 + w) };
+  if (!l.rsf) return null;
+  return { lo: Math.max(1, Math.round(l.rsf / 200)), hi: Math.max(2, Math.round(l.rsf / 125)) };
 }
-function photosOf(l){ return (Array.isArray(l.photos) ? l.photos : []).map(safeUrl).filter(Boolean); }
-const PH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg>';
+const fitsText = l => { const f = fits(l); return f ? (f.lo === f.hi ? f.lo : f.lo + '–' + f.hi) + ' people' : ''; };
+function availDate(l){ return l.available_date ? new Date(l.available_date + 'T00:00') : null; }
+function availNow(l){ const d = availDate(l); return d ? d <= today : (!l.available || /immediate|now/i.test(l.available)); }
+function availText(l){
+  if (availNow(l)) return 'Available now';
+  const d = availDate(l);
+  return d ? 'From ' + d.toLocaleDateString('en-US', { month:'short', year:'numeric' }) : String(l.available);
+}
+function termMonths(l){
+  if (!l.term_ends) return null;
+  const e = new Date(l.term_ends + 'T00:00');
+  return Math.max(0, (e.getFullYear() - today.getFullYear()) * 12 + e.getMonth() - today.getMonth());
+}
+function termText(l){
+  const m = termMonths(l); if (m == null) return '—';
+  const y = Math.floor(m / 12), r = m % 12;
+  return (y ? y + ' yr' + (y > 1 ? 's' : '') : '') + (y && r ? ' ' : '') + (r ? r + ' mo' : '') || 'Under 1 mo';
+}
+function locText(l){
+  return [l.neighborhood, !l.anonymous && l.address, !l.anonymous && l.floor && ('Floor ' + String(l.floor).replace(/^floor\s*/i,''))].filter(Boolean).join(' · ');
+}
+const photosOf = l => (Array.isArray(l.photos) ? l.photos : []).map(safeUrl).filter(Boolean);
+const amenOf = l => Array.isArray(l.amenities) ? l.amenities : [];
+function distM(a, b, c, d){
+  const R = 6371000, toR = x => x * Math.PI / 180;
+  const dLat = toR(c - a), dLng = toR(d - b);
+  const h = Math.sin(dLat/2)**2 + Math.cos(toR(a)) * Math.cos(toR(c)) * Math.sin(dLng/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function nearSubways(l, n = 3){
+  if (!l.lat || !l.lng || !STATIONS.length) return [];
+  return STATIONS.map(s => ({ ...s, m: distM(l.lat, l.lng, s.lat, s.lng) })).sort((a,b) => a.m - b.m).slice(0, n)
+    .map(s => ({ ...s, walk: Math.max(1, Math.round(s.m * 1.25 / 80)) }));   // ~80 m/min, street-grid factor
+}
+const routeDots = rs => '<span class="rts">' + rs.map(r => `<span class="rt" style="background:${ROUTE_COLORS[r] || '#888'};${/[NQRW]/.test(r) ? 'color:#111' : ''}">${esc(r)}</span>`).join('') + '</span>';
+const PH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/></svg>';
+const ICON = {
+  ppl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/></svg>',
+  door: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 21V4a1 1 0 011-1h12a1 1 0 011 1v17M3 21h18"/><circle cx="15" cy="12" r="1"/></svg>',
+  size: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 15v5h-5M4 4l7 7M20 20l-7-7"/></svg>'
+};
 
-/* ---------- Sample listings (preview only) ---------- */
+/* ---------- Sample offices (preview only) ---------- */
 const SAMPLE = [
-  {id:-1,title:'Sample: Furnished pre-built near Bryant Park',neighborhood:'Midtown',address:'(sample address)',floor:'14',rsf:4200,rent_low:58,rent_high:64,available:'Immediately',term_ends:'2029-06-30',furnished:true,offices:6,conference:2,workstations:24,description:'Sample listing for preview. Bright corner space with open workstations, six offices, two conference rooms and a pantry. Furniture and cabling included.',photos:[],floor_plan:null,lat:40.7536,lng:-73.9832,anonymous:false,updated_at:'2026-12-08'},
-  {id:-2,title:'Sample: Loft space with exposed brick',neighborhood:'Flatiron',address:null,floor:null,rsf:2600,rent_low:62,rent_high:62,available:'February 2027',term_ends:'2028-03-31',furnished:true,offices:2,conference:1,workstations:16,description:'Sample anonymous listing: the address and floor stay hidden until you request a tour.',photos:[],floor_plan:null,lat:40.74,lng:-73.99,anonymous:true,updated_at:'2026-12-05'},
-  {id:-3,title:'Sample: Full floor with park views',neighborhood:'Midtown South',address:'(sample address)',floor:'9',rsf:9800,rent_low:52,rent_high:56,available:'April 2027',term_ends:'2031-12-31',furnished:false,offices:12,conference:3,workstations:50,description:'Sample listing for preview. Full floor, elevator opens directly into the space.',photos:[],floor_plan:null,lat:40.7466,lng:-73.9886,anonymous:false,updated_at:'2026-11-29'},
-  {id:-4,title:'Sample: Small team suite, move-in ready',neighborhood:'Hudson Square',address:'(sample address)',floor:'5',rsf:1500,rent_low:55,rent_high:60,available:'Immediately',term_ends:'2027-12-31',furnished:true,offices:1,conference:1,workstations:9,description:'Sample listing for preview. Ideal first office for a team leaving coworking.',photos:[],floor_plan:null,lat:40.7262,lng:-74.0076,anonymous:false,updated_at:'2026-12-10'}
+  {id:-1,title:'Furnished loft with 4 private offices',neighborhood:'Flatiron',address:'(sample) W 21st St',floor:'7',rsf:3200,rent_low:56,rent_high:60,available_date:null,term_ends:'2029-06-30',furnished:true,wired:true,offices:4,conference:1,workstations:14,amenities:['24/7 access','Kitchen / pantry','Bike storage'],description:'Sample office for preview. Bright loft with exposed brick, four private offices, a conference room and open seating for 14. Furniture and cabling stay.',photos:[],floor_plan:null,lat:40.7412,lng:-73.9918,anonymous:false,updated_at:'2026-12-10'},
+  {id:-2,title:'Plug-and-play suite near Madison Square Park',neighborhood:'NoMad',address:null,floor:null,rsf:2400,rent_low:60,rent_high:60,available_date:'2027-02-01',term_ends:'2028-03-31',furnished:true,wired:true,offices:2,conference:1,workstations:12,amenities:['Lobby attendant','Kitchen / pantry'],description:'Sample anonymous listing: the address and floor stay private until you book a tour.',photos:[],floor_plan:null,lat:40.74,lng:-73.99,anonymous:true,updated_at:'2026-12-08'},
+  {id:-3,title:'Corner space with park views',neighborhood:'Flatiron',address:'(sample) 5th Ave',floor:'11',rsf:4000,rent_low:55,rent_high:58,available_date:'2027-04-01',term_ends:'2031-12-31',furnished:false,wired:false,offices:6,conference:2,workstations:16,amenities:['24/7 access','Lobby attendant','Showers'],description:'Sample office for preview. Corner exposure with views over Madison Square Park.',photos:[],floor_plan:null,lat:40.7436,lng:-73.9895,anonymous:false,updated_at:'2026-11-29'},
+  {id:-4,title:'Small team suite, move-in ready',neighborhood:'Hudson Square',address:'(sample) Varick St',floor:'5',rsf:1500,rent_low:55,rent_high:60,available_date:null,term_ends:'2027-12-31',furnished:true,wired:true,offices:1,conference:1,workstations:8,amenities:['24/7 access','Pet friendly'],description:'Sample office for preview. An ideal first office for a team leaving coworking.',photos:[],floor_plan:null,lat:40.7262,lng:-74.0076,anonymous:false,updated_at:'2026-12-11'},
+  {id:-5,title:'Full floor, elevator opens into the space',neighborhood:'Midtown',address:'(sample) W 39th St',floor:'14',rsf:9800,rent_low:52,rent_high:56,available_date:'2027-03-01',term_ends:'2032-06-30',furnished:false,wired:false,offices:12,conference:3,workstations:50,amenities:['24/7 access','Lobby attendant','Freight elevator','Kitchen / pantry'],description:'Sample office for preview. Full floor near Bryant Park.',photos:[],floor_plan:null,lat:40.7536,lng:-73.9862,anonymous:false,updated_at:'2026-11-20'},
+  {id:-6,title:'Creative space with terrace',neighborhood:'Chelsea',address:'(sample) W 26th St',floor:'9',rsf:5200,rent_low:58,rent_high:64,available_date:null,term_ends:'2030-01-31',furnished:true,wired:true,offices:5,conference:2,workstations:26,amenities:['Outdoor space','Kitchen / pantry','Freight elevator','Pet friendly'],description:'Sample office for preview. Private terrace off the main pantry.',photos:[],floor_plan:null,lat:40.7478,lng:-74.0019,anonymous:false,updated_at:'2026-12-02'}
 ];
 
 /* ---------- State ---------- */
-let listings = [], shown = [], view = 'grid', mapObj = null, current = null, gIdx = 0, inquiryKind = 'tour';
+let listings = [], shown = [], mapObj = null, markers = {}, subLayer = null, current = null, gIdx = 0, inquiryKind = 'tour';
+const F = { team:null, budget:null, hoods:new Set(), movein:null, minOffices:0, minConf:0, furnished:false, wired:false, term:0, amen:new Set(), rsfMin:null, rsfMax:null, inMap:false };
+let mapBounds = null;
 
-init();
 async function init(){
   $('disclosure').textContent = CFG.BROKER_DISCLOSURE || '';
   const c = [CFG.CONTACT_EMAIL, CFG.CONTACT_PHONE].filter(Boolean).join(' · ');
   if (c) $('contact').textContent = c;
-
   if (DEMO){ listings = SAMPLE; $('demo-note').hidden = false; }
   else {
-    $('results').innerHTML = '<div class="empty">Loading spaces…</div>';
+    $('results').innerHTML = '<div class="empty">Loading offices…</div>';
     const { data, error } = await sb.from('public_listings').select('*').order('updated_at', { ascending:false });
-    if (error){ $('results').innerHTML = '<div class="empty"><b>Couldn\'t load spaces</b>Please refresh the page.</div>'; console.error(error); return; }
+    if (error){ console.error(error); $('results').innerHTML = '<div class="empty"><b>Couldn\'t load offices</b>Refresh the page to try again.</div>'; return; }
     listings = data || [];
   }
-  const hoods = [...new Set(listings.map(l => l.neighborhood).filter(Boolean))].sort();
-  hoods.forEach(h => $('f-hood').add(new Option(h, h)));
+  initMap();
   apply();
-
-  // Deep link: officefindernyc.com/#space-12
   const m = location.hash.match(/^#space-(-?\d+)/);
-  if (m){ const l = listings.find(x => String(x.id) === m[1]); if (l) openDetail(l); }
+  if (m){ const l = listings.find(x => String(x.id) === m[1]); if (l) return openDetail(l); }
+  if (!store.get('of_wiz') && listings.length > 2) openWizard();
 }
 
-/* ---------- Filtering ---------- */
-['f-hood','f-size','f-budget','f-furn','sort'].forEach(id => $(id).addEventListener('change', apply));
-$('f-go').addEventListener('click', () => { apply(); $('browse').scrollIntoView({behavior:'smooth'}); });
-
+/* ================= Filtering ================= */
+function matches(l, skip){
+  if (F.team && skip !== 'team'){ const f = fits(l); if (f && (f.hi < F.team * 0.85 || f.lo > F.team * 2 + 3)) return false; }
+  if (F.budget && skip !== 'budget'){ const m = monthly(l); if (m && m.lo > F.budget) return false; }
+  if (F.hoods.size && skip !== 'hoods' && !F.hoods.has(l.neighborhood)) return false;
+  if (F.movein != null && skip !== 'movein' && !availNow(l)){ const d = availDate(l); if (!d || d > addMonths(F.movein)) return false; }
+  if (F.minOffices && (Number(l.offices) || 0) < F.minOffices) return false;
+  if (F.minConf && (Number(l.conference) || 0) < F.minConf) return false;
+  if (F.furnished && !l.furnished) return false;
+  if (F.wired && !l.wired) return false;
+  if (F.term){ const t = termMonths(l); if (t == null || t < F.term) return false; }
+  for (const a of F.amen) if (!amenOf(l).includes(a)) return false;
+  if (F.rsfMin && (!l.rsf || l.rsf < F.rsfMin)) return false;
+  if (F.rsfMax && (!l.rsf || l.rsf > F.rsfMax)) return false;
+  if (F.inMap && mapBounds && l.lat && l.lng && !mapBounds.contains([l.lat, l.lng])) return false;
+  return true;
+}
 function apply(){
-  const hood = $('f-hood').value, size = $('f-size').value, budget = Number($('f-budget').value || 0), furn = $('f-furn').checked;
-  shown = listings.filter(l => {
-    if (hood && l.neighborhood !== hood) return false;
-    if (furn && !l.furnished) return false;
-    if (size){ const [a,b] = size.split('-').map(Number); if (!l.rsf || l.rsf < a || l.rsf > b) return false; }
-    if (budget){ const m = monthly(l); if (m && m.lo > budget) return false; }
-    return true;
-  });
-  const s = $('sort').value;
-  const mlo = l => (monthly(l) || {lo: Infinity}).lo;
+  shown = listings.filter(l => matches(l));
+  const s = $('sort').value, mlo = l => (monthly(l) || { lo: Infinity }).lo;
+  const fitScore = l => {
+    let sc = 0; const f = fits(l);
+    if (F.team && f) sc += Math.abs((f.lo + f.hi) / 2 - F.team) / Math.max(F.team, 1);
+    if (F.budget){ const m = monthly(l); if (m) sc += Math.max(0, (m.lo - F.budget * .8) / F.budget); }
+    return sc - (availNow(l) ? .05 : 0);
+  };
   if (s === 'price') shown.sort((a,b) => mlo(a) - mlo(b));
   else if (s === 'size-asc') shown.sort((a,b) => (a.rsf||0) - (b.rsf||0));
   else if (s === 'size-desc') shown.sort((a,b) => (b.rsf||0) - (a.rsf||0));
+  else if (s === 'fit' && (F.team || F.budget)) shown.sort((a,b) => fitScore(a) - fitScore(b));
   else shown.sort((a,b) => String(b.updated_at).localeCompare(String(a.updated_at)));
-  $('count').textContent = shown.length + (shown.length === 1 ? ' space' : ' spaces');
-  render();
+  $('count').textContent = shown.length + (shown.length === 1 ? ' office' : ' offices') + (F.inMap ? ' in this area' : '');
+  renderChips(); renderList(); renderPins();
+}
+$('sort').addEventListener('change', apply);
+const activeCount = () => [F.team, F.budget, F.hoods.size, F.movein != null, F.minOffices, F.minConf, F.furnished, F.wired, F.term, F.amen.size, F.rsfMin, F.rsfMax].filter(Boolean).length;
+const moreCount = () => [F.minOffices, F.minConf, F.furnished, F.wired, F.term, F.amen.size, F.rsfMin, F.rsfMax].filter(Boolean).length;
+function renderChips(){
+  const set = (f, on, label) => { const b = document.querySelector(`.chip[data-f="${f}"]`); b.classList.toggle('on', !!on); b.querySelector('span').textContent = label; };
+  set('team', F.team, F.team ? (TEAM_OPTS.find(o => o[0] === F.team) || [0, F.team])[1] + ' people' : 'Team size');
+  set('budget', F.budget, F.budget ? 'Up to ' + moneyK(F.budget) + '/mo' : 'Monthly budget');
+  set('hoods', F.hoods.size, F.hoods.size ? (F.hoods.size === 1 ? [...F.hoods][0] : F.hoods.size + ' neighborhoods') : 'Neighborhood');
+  set('movein', F.movein != null, F.movein != null ? (MOVEIN_OPTS.find(o => o[0] === F.movein) || [0,''])[1] : 'Move-in');
+  set('more', moreCount(), moreCount() ? 'More filters (' + moreCount() + ')' : 'More filters');
+  $('clear-all').hidden = !activeCount();
+}
+$('clear-all').addEventListener('click', () => {
+  Object.assign(F, { team:null, budget:null, movein:null, minOffices:0, minConf:0, furnished:false, wired:false, term:0, rsfMin:null, rsfMax:null });
+  F.hoods.clear(); F.amen.clear(); closePop(); apply();
+});
+
+/* ---------- Filter popovers ---------- */
+let popFor = null;
+document.querySelectorAll('.chip[data-f]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); popFor === b.dataset.f ? closePop() : openPop(b); }));
+function closePop(){ $('pop').hidden = true; popFor = null; }
+$('pop').addEventListener('click', e => e.stopPropagation());
+document.addEventListener('click', e => { if (popFor && !$('pop').contains(e.target)) closePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+function optBtns(opts, val, key){ return '<div class="opts">' + opts.map(([v,l]) => `<button type="button" class="opt ${val === v ? 'on' : ''}" data-k="${key}" data-v="${v}">${esc(l)}</button>`).join('') + '</div>'; }
+function countWith(key, patch){ const keep = {}; for (const k in patch){ keep[k] = F[k]; F[k] = patch[k]; } const n = listings.filter(l => matches(l)).length; Object.assign(F, keep); return n; }
+function openPop(btn){
+  const f = btn.dataset.f, pop = $('pop'); popFor = f;
+  let h = '';
+  if (f === 'team'){
+    h = `<h4>How many people?</h4><p class="sub">Including people you'll hire in the next year.</p>${optBtns(TEAM_OPTS, F.team, 'team')}`;
+  } else if (f === 'budget'){
+    const tip = F.team ? `<div class="hint">For ${(TEAM_OPTS.find(o => o[0] === F.team)||[0,F.team])[1]} people, offices here typically run ${moneyK(F.team*175*52/12*.75)}–${moneyK(F.team*175*68/12)} a month.</div>` : '';
+    h = `<h4>Monthly rent budget</h4><p class="sub">Estimated rent per month, before electricity.</p>${optBtns(BUDGET_OPTS, F.budget, 'budget')}${tip}`;
+  } else if (f === 'hoods'){
+    const hoods = [...new Set(listings.map(l => l.neighborhood).filter(Boolean))].sort();
+    h = `<h4>Neighborhoods</h4><p class="sub">Pick as many as you like, or drag the map and tick "Search as I move the map".</p>` +
+      (hoods.length ? '<div class="checks">' + hoods.map(n => { const c = listings.filter(l => l.neighborhood === n && matches(l, 'hoods')).length;
+        return `<label><input type="checkbox" data-hood="${esc(n)}" ${F.hoods.has(n) ? 'checked' : ''}> ${esc(n)} <span style="color:var(--muted)">(${c})</span></label>`; }).join('') + '</div>' : '<p class="sub">Neighborhoods appear as offices are added.</p>');
+  } else if (f === 'movein'){
+    h = `<h4>When do you need to move in?</h4>${optBtns(MOVEIN_OPTS, F.movein, 'movein')}`;
+  } else if (f === 'more'){
+    pop.classList.add('wide');
+    h = `<div class="grp"><h4>Private offices (at least)</h4>${optBtns([[0,'Any'],[1,'1+'],[2,'2+'],[4,'4+'],[6,'6+'],[10,'10+']], F.minOffices, 'minOffices')}</div>
+      <div class="grp"><h4>Conference rooms (at least)</h4>${optBtns([[0,'Any'],[1,'1+'],[2,'2+'],[3,'3+']], F.minConf, 'minConf')}</div>
+      <div class="grp"><h4>Ready to go</h4><div class="checks">
+        <label><input type="checkbox" data-bool="furnished" ${F.furnished ? 'checked' : ''}> Furnished</label>
+        <label><input type="checkbox" data-bool="wired" ${F.wired ? 'checked' : ''}> Internet and phones in place</label></div></div>
+      <div class="grp"><h4>Sublease term left</h4>${optBtns(TERM_OPTS, F.term, 'term')}<div class="hint">How long you can stay before the sublease ends.</div></div>
+      <div class="grp"><h4>Building and office features</h4><div class="checks">${AMENITIES.map(a => `<label><input type="checkbox" data-amen="${esc(a)}" ${F.amen.has(a) ? 'checked' : ''}> ${esc(a)}</label>`).join('')}</div></div>
+      <div class="grp"><h4>Size in RSF</h4><div class="rng"><input type="number" min="0" step="100" placeholder="Min" id="rsf-min" value="${F.rsfMin || ''}"><span>to</span><input type="number" min="0" step="100" placeholder="Max" id="rsf-max" value="${F.rsfMax || ''}"></div><div class="hint">Rentable square feet. Optional: team size is usually easier.</div></div>`;
+  }
+  if (f !== 'more') pop.classList.remove('wide');
+  h += `<div class="foot"><button type="button" class="linkbtn" id="pop-clear">Clear</button><button type="button" class="btn sm" id="pop-done">Show ${shown.length} office${shown.length === 1 ? '' : 's'}</button></div>`;
+  pop.innerHTML = h; pop.hidden = false;
+  const bar = $('fbar').getBoundingClientRect(), r = btn.getBoundingClientRect();
+  pop.style.left = Math.max(12, Math.min(r.left - bar.left, bar.width - pop.offsetWidth - 12)) + 'px';
+  const refreshDone = () => { $('pop-done').textContent = `Show ${shown.length} office${shown.length === 1 ? '' : 's'}`; };
+  pop.querySelectorAll('.opt').forEach(o => o.addEventListener('click', () => {
+    const k = o.dataset.k, v = Number(o.dataset.v);
+    const toggles = ['team','budget','movein'].includes(k);   // tapping the selected one again clears it
+    F[k] = toggles && F[k] === v ? null : v;
+    pop.querySelectorAll(`.opt[data-k="${k}"]`).forEach(x => x.classList.toggle('on', Number(x.dataset.v) === F[k]));
+    apply(); refreshDone();
+    if (['team','budget','movein'].includes(k)) setTimeout(closePop, 120);
+  }));
+  pop.querySelectorAll('[data-hood]').forEach(i => i.addEventListener('change', () => { i.checked ? F.hoods.add(i.dataset.hood) : F.hoods.delete(i.dataset.hood); apply(); refreshDone(); }));
+  pop.querySelectorAll('[data-bool]').forEach(i => i.addEventListener('change', () => { F[i.dataset.bool] = i.checked; apply(); refreshDone(); }));
+  pop.querySelectorAll('[data-amen]').forEach(i => i.addEventListener('change', () => { i.checked ? F.amen.add(i.dataset.amen) : F.amen.delete(i.dataset.amen); apply(); refreshDone(); }));
+  ['rsf-min','rsf-max'].forEach(id => { const el = $(id); if (el) el.addEventListener('input', () => { F[id === 'rsf-min' ? 'rsfMin' : 'rsfMax'] = Number(el.value) || null; apply(); refreshDone(); }); });
+  $('pop-done').addEventListener('click', closePop);
+  $('pop-clear').addEventListener('click', () => {
+    if (f === 'team') F.team = null; else if (f === 'budget') F.budget = null; else if (f === 'hoods') F.hoods.clear(); else if (f === 'movein') F.movein = null;
+    else { Object.assign(F, { minOffices:0, minConf:0, furnished:false, wired:false, term:0, rsfMin:null, rsfMax:null }); F.amen.clear(); }
+    apply(); openPop(btn);
+  });
 }
 
-/* ---------- Grid / Map ---------- */
-$('v-grid').addEventListener('click', () => setView('grid'));
-$('v-map').addEventListener('click', () => setView('map'));
-function setView(v){ view = v; $('v-grid').classList.toggle('on', v==='grid'); $('v-map').classList.toggle('on', v==='map'); render(); }
-
-function render(){
-  $('results').hidden = view !== 'grid';
-  $('map').hidden = view !== 'map';
-  if (view === 'map') return renderMap();
+/* ================= List ================= */
+function renderList(){
+  const el = $('results');
   if (!listings.length){
-    $('results').innerHTML = '<div class="empty"><b>New spaces are being added</b>Sign up below and we\'ll email you as soon as they go live.</div>';
+    el.innerHTML = '<div class="empty"><b>New offices are being added</b>Tell us what you need and we\'ll email you as soon as matching offices go live.<br><a class="btn" href="#alerts">Get matching offices</a></div>';
     return;
   }
   if (!shown.length){
-    $('results').innerHTML = '<div class="empty"><b>No spaces match those filters</b>Try widening your search, or get an alert when one comes up.</div>';
+    el.innerHTML = '<div class="empty"><b>No offices match all of that</b>Try removing a filter, or save this search and we\'ll email you when one comes up.<br><button type="button" class="btn" id="empty-save">Save this search</button> <button type="button" class="btn ghost" id="empty-clear">Clear filters</button></div>';
+    $('empty-save').addEventListener('click', openSave); $('empty-clear').addEventListener('click', () => $('clear-all').click());
     return;
   }
-  $('results').innerHTML = '<div class="grid">' + shown.map(cardHtml).join('') + '</div>';
-  $('results').querySelectorAll('.card').forEach(el => el.addEventListener('click', () => openDetail(listings.find(l => String(l.id) === el.dataset.id))));
+  el.innerHTML = '<div class="cards">' + shown.map(cardHtml).join('') + '</div>';
+  el.querySelectorAll('.card').forEach(c => {
+    const l = listings.find(x => String(x.id) === c.dataset.id);
+    c.addEventListener('click', () => openDetail(l));
+    c.addEventListener('mouseenter', () => hlPin(l.id, true));
+    c.addEventListener('mouseleave', () => hlPin(l.id, false));
+  });
 }
-
 function cardHtml(l){
-  const ph = photosOf(l);
-  const isNew = l.updated_at && (Date.now() - new Date(l.updated_at)) < 7*864e5;
-  const badges = [isNew ? '<span class="badge hot">New</span>' : '', l.furnished ? '<span class="badge">Furnished</span>' : '', /immediate/i.test(l.available||'') ? '<span class="badge">Available now</span>' : ''].join('');
+  const ph = photosOf(l), isNew = l.updated_at && (Date.now() - new Date(l.updated_at)) < 7 * 864e5;
+  const ns = nearSubways(l, 1)[0];
+  const badges = [isNew ? '<span class="badge hot">New</span>' : '', availNow(l) ? '<span class="badge ok">Available now</span>' : '', l.furnished ? '<span class="badge">Furnished</span>' : ''].join('');
   return `<button type="button" class="card" data-id="${esc(l.id)}">
-    <div class="thumb">${ph.length ? `<img src="${esc(ph[0])}" alt="" loading="lazy">` : `<div class="ph"><div>${PH_ICON}Photos coming soon</div></div>`}
+    <div class="thumb">${ph.length ? `<img src="${esc(ph[0])}" alt="" loading="lazy">` : `<div class="phd"><div>${PH}Photos coming soon</div></div>`}
       <div class="badges">${badges}</div>${ph.length > 1 ? `<span class="pcount">${ph.length} photos</span>` : ''}</div>
-    <div class="body">
+    <div class="cbody">
+      <div class="price"><b>${monthlyText(l, true)}</b>${monthly(l) ? '<small>/ month</small>' : ''}</div>
+      <h3>${esc(l.title || (num(l.rsf) + ' RSF office'))}</h3>
       <div class="loc">${esc(locText(l))}</div>
-      <h3>${esc(l.title || (num(l.rsf) + ' RSF sublease'))}</h3>
-      <div class="facts">${l.rsf ? `<span>${num(l.rsf)} RSF</span>` : ''}${l.rsf ? `<span>${people(l.rsf)}</span>` : ''}${l.available ? `<span>${esc(l.available)}</span>` : ''}</div>
-      <div class="price"><span><b>${monthlyText(l, true)}</b>${monthly(l) ? ' <small>/ month est.</small>' : ''}</span><small>${psfText(l)}</small></div>
+      <div class="facts">${fits(l) ? `<span>${ICON.ppl}Fits ${fitsText(l)}</span>` : ''}${l.offices ? `<span>${ICON.door}${l.offices} office${l.offices > 1 ? 's' : ''}</span>` : ''}${l.rsf ? `<span>${ICON.size}${num(l.rsf)} RSF</span>` : ''}</div>
+      ${ns ? `<div class="sub-near">${routeDots(ns.routes.slice(0,6))}<span>${ns.walk} min to ${esc(ns.name)}</span></div>` : ''}
+      ${!availNow(l) ? `<div class="loc" style="margin-top:4px">${esc(availText(l))}</div>` : ''}
     </div></button>`;
 }
 
-function renderMap(){
-  if (!mapObj){
-    mapObj = L.map('map', { scrollWheelZoom:false }).setView([40.754, -73.984], 13);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'&copy; OpenStreetMap contributors' }).addTo(mapObj);
-    mapObj._layer = L.layerGroup().addTo(mapObj);
-  }
-  setTimeout(() => mapObj.invalidateSize(), 0);
-  mapObj._layer.clearLayers();
-  const pts = [];
-  shown.filter(l => l.lat && l.lng).forEach(l => {
-    const icon = L.divIcon({ className:'', html:`<div style="background:#0f3d3a;color:#fff;font:600 12px Inter,sans-serif;padding:5px 9px;border-radius:999px;box-shadow:0 2px 6px rgba(0,0,0,.3);white-space:nowrap;transform:translate(-50%,-50%)">${esc(monthlyText(l,true))}</div>` });
-    const mk = L.marker([l.lat, l.lng], { icon }).addTo(mapObj._layer);
-    mk.on('click', () => openDetail(l));
-    pts.push([l.lat, l.lng]);
+/* ================= Map ================= */
+function initMap(){
+  if (!HAS_MAP){ $('map').innerHTML = '<div class="empty" style="margin:20px">The map couldn\'t load. Check your connection and refresh.</div>'; return; }
+  mapObj = L.map('map', { zoomControl:true, scrollWheelZoom:true }).setView([40.748, -73.988], 13);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom:19, attribution:'&copy; OpenStreetMap contributors' }).addTo(mapObj);
+  mapObj.zoomControl.setPosition('bottomright');
+  mapObj._pins = L.layerGroup().addTo(mapObj);
+  subLayer = L.layerGroup();
+  STATIONS.forEach(s => {
+    L.circleMarker([s.lat, s.lng], { radius:4.5, color:'#14181f', weight:1.5, fillColor:'#fff', fillOpacity:1 })
+      .bindTooltip(`<div class="st-tip"><b>${esc(s.name)}</b>${routeDots(s.routes)}</div>`, { direction:'top', offset:[0,-4] }).addTo(subLayer);
   });
-  if (pts.length) mapObj.fitBounds(pts, { padding:[50,50], maxZoom:15 });
+  const syncSubs = () => { const want = $('subon').checked && mapObj.getZoom() >= 14; want ? subLayer.addTo(mapObj) : subLayer.remove(); };
+  mapObj.on('zoomend', syncSubs); $('subon').addEventListener('change', syncSubs); syncSubs();
+  mapObj.on('moveend', () => { mapBounds = mapObj.getBounds(); if (F.inMap) { apply(); } });
+  $('inmap').addEventListener('change', e => { F.inMap = e.target.checked; mapBounds = mapObj.getBounds(); apply(); });
+  let fitted = false;
+  mapObj._fitOnce = () => { if (fitted || !mapObj.getSize().x) return; const pts = listings.filter(l => l.lat && l.lng).map(l => [l.lat, l.lng]); if (pts.length){ mapObj.fitBounds(pts, { padding:[60,60], maxZoom:15 }); fitted = true; } };
 }
+function renderPins(){
+  if (!mapObj) return;
+  mapObj._pins.clearLayers(); markers = {};
+  shown.filter(l => l.lat && l.lng).forEach(l => {
+    const icon = L.divIcon({ className:'pinwrap', iconSize:[0,0], html:`<div class="pin ${l.anonymous ? 'anon' : ''}">${esc(monthlyText(l, true).split('–')[0])}</div>` });
+    const mk = L.marker([l.lat, l.lng], { icon, riseOnHover:true }).addTo(mapObj._pins);
+    const ph = photosOf(l)[0];
+    mk.bindPopup(`<div class="mpop">${ph ? `<img src="${esc(ph)}" alt="">` : `<div class="phd"><div>${PH}</div></div>`}<div class="b"><b>${monthlyText(l, true)}</b>${monthly(l) ? '<span style="color:var(--muted);font-size:12px"> / month</span>' : ''}<div style="font-weight:600;color:var(--ink);margin:2px 0">${esc(l.title || '')}</div><div>${esc(l.neighborhood || '')}${fits(l) ? ' · fits ' + fitsText(l) : ''}</div><button type="button" class="btn" data-open="${esc(l.id)}">View office</button></div></div>`, { closeButton:false, offset:[0,-18] });
+    mk.on('popupopen', e => { e.popup.getElement().querySelector('[data-open]').addEventListener('click', () => openDetail(l)); hlCard(l.id); });
+    mk.on('mouseover', () => hlCard(l.id, true)); mk.on('mouseout', () => hlCard(l.id, false));
+    markers[l.id] = mk;
+  });
+  mapObj._fitOnce();
+}
+function hlPin(id, on){ const m = markers[id]; if (!m) return; const el = m.getElement()?.querySelector('.pin'); if (el) el.classList.toggle('on', on); m.setZIndexOffset(on ? 1000 : 0); }
+function hlCard(id, on = true){
+  document.querySelectorAll('.card.hl').forEach(c => c.classList.remove('hl'));
+  if (!on) return;
+  const c = document.querySelector(`.card[data-id="${CSS.escape(String(id))}"]`);
+  if (c){ c.classList.add('hl'); if (window.innerWidth > 900){ const p = $('listpane'), cr = c.getBoundingClientRect(), pr = p.getBoundingClientRect(); if (cr.top < pr.top || cr.bottom > pr.bottom) c.scrollIntoView({ block:'nearest', behavior:'smooth' }); } }
+}
+$('mtoggle').addEventListener('click', () => {
+  const on = document.body.classList.toggle('showmap');
+  $('mtoggle').textContent = on ? 'List' : 'Map';
+  if (on && mapObj) setTimeout(() => { mapObj.invalidateSize(); mapObj._fitOnce(); }, 0);
+  window.scrollTo(0, 0);
+});
+window.addEventListener('resize', () => { if (mapObj) mapObj.invalidateSize(); });
 
-/* ---------- Detail ---------- */
+/* ================= 3-question start ================= */
+let wizStep = 0, wizNoPrompt = false;
+function openWizard(){ wizStep = 0; renderWiz(); $('wiz').showModal(); }
+$('help-btn').addEventListener('click', openWizard);
+function renderWiz(){
+  document.querySelectorAll('#wiz .prog i').forEach((i, n) => i.classList.toggle('on', n <= wizStep));
+  $('wiz-back').style.visibility = wizStep ? 'visible' : 'hidden';
+  $('wiz-next').textContent = 'Next';
+  const b = $('wiz-body');
+  if (wizStep === 0){
+    b.innerHTML = `<h2>How many people need a desk?</h2><p>Include anyone you expect to hire in the next year.</p>${optBtns(TEAM_OPTS, F.team, 'team')}`;
+  } else if (wizStep === 1){
+    const t = F.team ? `<div class="tip">For ${(TEAM_OPTS.find(o => o[0] === F.team) || [0, F.team])[1]} people, Manhattan subleases typically run about ${moneyK(F.team*175*52/12*.75)}–${moneyK(F.team*175*68/12)} a month.</div>` : '';
+    b.innerHTML = `<h2>What's your monthly budget?</h2><p>Rent per month. Not sure? Skip it.</p>${optBtns(BUDGET_OPTS, F.budget, 'budget')}${t}`;
+  } else {
+    const hoods = [...new Set(listings.map(l => l.neighborhood).filter(Boolean))].sort();
+    b.innerHTML = `<h2>Where would you like to be?</h2><p>Pick any that work, or leave blank to see all of Manhattan.</p><div class="opts">${hoods.map(n => `<button type="button" class="opt ${F.hoods.has(n) ? 'on' : ''}" data-hood="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
+  }
+  b.querySelectorAll('.opt[data-k]').forEach(o => o.addEventListener('click', () => {
+    const k = o.dataset.k, v = Number(o.dataset.v); F[k] = F[k] === v ? null : v;
+    b.querySelectorAll('.opt').forEach(x => x.classList.toggle('on', Number(x.dataset.v) === F[k]));
+    apply(); if (F[k] != null) setTimeout(() => { wizStep++; renderWiz(); }, 180);
+  }));
+  b.querySelectorAll('.opt[data-hood]').forEach(o => o.addEventListener('click', () => {
+    const n = o.dataset.hood; F.hoods.has(n) ? F.hoods.delete(n) : F.hoods.add(n); o.classList.toggle('on'); apply();
+    $('wiz-next').textContent = `Show ${shown.length} office${shown.length === 1 ? '' : 's'}`;
+  }));
+  if (wizStep === 2) $('wiz-next').textContent = `Show ${shown.length} office${shown.length === 1 ? '' : 's'}`;
+}
+function closeWiz(){ store.set('of_wiz', '1'); $('wiz').close(); }
+$('wiz-next').addEventListener('click', () => { if (wizStep < 2){ wizStep++; renderWiz(); } else closeWiz(); });
+$('wiz-back').addEventListener('click', () => { if (wizStep){ wizStep--; renderWiz(); } });
+$('wiz-skip').addEventListener('click', () => { if (wizStep < 2){ wizStep++; renderWiz(); } else closeWiz(); });
+$('wiz-x').addEventListener('click', closeWiz);
+$('wiz').addEventListener('cancel', () => store.set('of_wiz', '1'));
+
+/* ================= Save search ================= */
+function filterSummary(){
+  const p = [];
+  if (F.team) p.push((TEAM_OPTS.find(o => o[0] === F.team) || [0, F.team])[1] + ' people');
+  if (F.budget) p.push('up to ' + moneyK(F.budget) + '/month');
+  if (F.hoods.size) p.push([...F.hoods].join(', '));
+  if (F.movein != null) p.push('move in ' + (MOVEIN_OPTS.find(o => o[0] === F.movein) || [0,''])[1].toLowerCase());
+  if (F.minOffices) p.push(F.minOffices + '+ private offices');
+  if (F.minConf) p.push(F.minConf + '+ conference rooms');
+  if (F.furnished) p.push('furnished');
+  if (F.wired) p.push('internet/phones in place');
+  if (F.term) p.push((TERM_OPTS.find(o => o[0] === F.term) || [0,''])[1] + ' term left');
+  if (F.amen.size) p.push([...F.amen].join(', '));
+  if (F.rsfMin || F.rsfMax) p.push((F.rsfMin || 0).toLocaleString() + '–' + (F.rsfMax ? F.rsfMax.toLocaleString() : 'any') + ' RSF');
+  return p.join(' · ');
+}
+function openSave(){
+  const s = filterSummary();
+  $('save-sum').textContent = s ? 'We\'ll email you when a new office matches: ' + s + '.' : 'We\'ll email you when new offices are added. Tip: set a few filters first so we only send what fits.';
+  const f = $('save-form'); f.querySelector('.formmsg').textContent = '';
+  $('savedlg').showModal();
+}
+$('save-btn').addEventListener('click', openSave);
+$('save-x').addEventListener('click', () => $('savedlg').close());
+$('save-form').addEventListener('submit', e => { e.preventDefault(); submitInquiry(e.target, 'alert', { message: 'Saved search: ' + (filterSummary() || 'all offices'), team_size: F.team ? (TEAM_OPTS.find(o => o[0] === F.team) || [0,''])[1] : null }); });
+
+/* ================= Detail ================= */
 function openDetail(l){
   if (!l) return;
   current = l; gIdx = 0;
   $('d-loc').textContent = locText(l);
-  $('d-title').textContent = l.title || (num(l.rsf) + ' RSF sublease');
-  const kv = [
-    ['Size', l.rsf ? num(l.rsf) + ' RSF' : '—'], ['Fits', people(l.rsf) || '—'], ['Available', l.available || '—'],
-    ['Furnished', l.furnished ? 'Yes' : 'No'], ['Offices', l.offices ?? '—'], ['Conference rooms', l.conference ?? '—'],
-    ['Workstations', l.workstations ?? '—'], ['Term through', l.term_ends ? new Date(l.term_ends + 'T00:00').toLocaleDateString('en-US',{month:'short',year:'numeric'}) : '—'], ['Floor', l.anonymous ? 'On request' : (l.floor || '—')]
-  ];
+  $('d-title').textContent = l.title || (num(l.rsf) + ' RSF office');
+  const kv = [['Fits', fitsText(l) || '—'], ['Size', l.rsf ? num(l.rsf) + ' RSF' : '—'], ['Available', availText(l).replace('Available now','Now').replace('From ','')],
+    ['Private offices', l.offices ?? '—'], ['Conference rooms', l.conference ?? '—'], ['Workstations', l.workstations ?? '—'],
+    ['Furnished', l.furnished ? 'Yes' : 'No'], ['Term left', termText(l)], ['Floor', l.anonymous ? 'On request' : (l.floor || '—')]];
   $('d-kv').innerHTML = kv.map(([k,v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join('');
-  $('d-desc').textContent = l.description || '';
   const fp = safeUrl(l.floor_plan);
-  $('d-plan').innerHTML = fp ? ('<h3 style="font-size:16px;margin:0 0 8px">Floor plan</h3>' + (/\.pdf($|\?)/i.test(fp)
-      ? `<a class="pdf" href="${esc(fp)}" target="_blank" rel="noopener">📄 Open floor plan (PDF)</a>`
-      : `<a href="${esc(fp)}" target="_blank" rel="noopener"><img src="${esc(fp)}" alt="Floor plan"></a>`)) : '';
+  $('d-plan').innerHTML = fp ? '<h3>Floor plan</h3>' + (/\.pdf($|\?)/i.test(fp)
+    ? `<a class="pdf" href="${esc(fp)}" target="_blank" rel="noopener">Open floor plan (PDF)</a>`
+    : `<a href="${esc(fp)}" target="_blank" rel="noopener"><img src="${esc(fp)}" alt="Floor plan"></a>`) : '';
+  $('d-plan').hidden = !fp;
+  $('d-desc').textContent = l.description || ''; $('d-desc-sec').hidden = !l.description;
+  const feats = [l.furnished && 'Furnished', l.wired && 'Internet and phones in place', ...amenOf(l)].filter(Boolean);
+  $('d-amen').innerHTML = feats.map(a => `<span>${esc(a)}</span>`).join(''); $('d-amen-sec').hidden = !feats.length;
+  const subs = nearSubways(l, 3);
+  $('d-subs').innerHTML = subs.map(s => `<div>${routeDots(s.routes)}<span>${esc(s.name)}</span><small>${l.anonymous ? '~' : ''}${s.walk} min walk</small></div>`).join('');
+  $('d-sub-sec').hidden = !subs.length;
   const m = monthly(l);
-  $('d-price').innerHTML = `<small>Estimated monthly rent</small><div class="big">${monthlyText(l)}</div><div class="psf">${psfText(l)}</div>`
-    + (l.anonymous ? '<div class="anon-note" style="color:#b7d3cf">Address shared when you request a tour.</div>' : '');
-  renderGallery();
-  setKind('tour');
+  $('d-cost').innerHTML = `<small>Estimated monthly rent</small><div class="big2">${monthlyText(l)}</div>` + (m ? `<table>
+      <tr><td>Rent per RSF / year</td><td>${psfText(l)}</td></tr>
+      <tr><td>Per person / month</td><td>${fits(l) ? moneyK(m.lo / fits(l).hi) + '–' + moneyK(m.hi / fits(l).lo) : '—'}</td></tr>
+      <tr><td>Per year</td><td>${moneyK(m.lo * 12)}${Math.round(m.lo) !== Math.round(m.hi) ? '–' + moneyK(m.hi * 12) : ''}</td></tr></table>
+      <div style="font-size:12px;color:#b7d3cf;margin-top:8px">Plus electricity. Exact terms confirmed on your tour.</div>` : '')
+    + (l.anonymous ? '<div style="font-size:13px;color:#cfe1de;margin-top:8px">Address shared when you book a tour.</div>' : '');
+  $('m-price').textContent = monthlyText(l, true);
+  renderGallery(); setKind('tour');
   const f = $('tour-form'); f.querySelector('.formmsg').textContent = ''; f.querySelector('.formmsg').className = 'formmsg';
+  if (F.team && !f.elements.team_size.value) f.elements.team_size.value = (TEAM_OPTS.find(o => o[0] === F.team) || [0,''])[1];
   history.replaceState(null, '', '#space-' + l.id);
   if (!$('detail').open) $('detail').showModal();
+  $('detail').scrollTop = 0;
 }
 function renderGallery(){
   const ph = photosOf(current), g = $('d-gallery');
-  if (!ph.length){ g.innerHTML = `<div class="ph"><div style="text-align:center">${PH_ICON.replace('<svg','<svg style="width:48px;height:48px;display:block;margin:0 auto 8px"')}Photos coming soon</div></div>`; return; }
-  g.innerHTML = `<img src="${esc(ph[gIdx])}" alt="Photo ${gIdx+1} of ${ph.length}">`
-    + (ph.length > 1 ? `<button class="gnav prev" type="button" aria-label="Previous photo">‹</button><button class="gnav next" type="button" aria-label="Next photo">›</button><span class="gcount">${gIdx+1} / ${ph.length}</span>` : '');
+  if (!ph.length){ g.innerHTML = `<div class="phd"><div>${PH.replace('<svg','<svg style="width:46px;height:46px"')}Photos coming soon</div></div>`; return; }
+  g.innerHTML = `<img src="${esc(ph[gIdx])}" alt="Photo ${gIdx+1} of ${ph.length}">` + (ph.length > 1 ? `<button class="gnav prev" type="button" aria-label="Previous photo">‹</button><button class="gnav next" type="button" aria-label="Next photo">›</button><span class="gcount">${gIdx+1} / ${ph.length}</span>` : '');
   g.querySelector('.prev')?.addEventListener('click', () => { gIdx = (gIdx - 1 + ph.length) % ph.length; renderGallery(); });
   g.querySelector('.next')?.addEventListener('click', () => { gIdx = (gIdx + 1) % ph.length; renderGallery(); });
 }
-function closeDetail(){ $('detail').close(); }
-$('d-close').addEventListener('click', closeDetail);
-$('detail').addEventListener('click', e => { if (e.target === $('detail')) closeDetail(); });
+$('d-x').addEventListener('click', () => $('detail').close());
+$('detail').addEventListener('click', e => { if (e.target === $('detail')) $('detail').close(); });
 $('detail').addEventListener('close', () => history.replaceState(null, '', location.pathname + location.search));
+$('m-tour').addEventListener('click', () => { setKind('tour'); $('tour-form').scrollIntoView({ behavior:'smooth', block:'start' }); setTimeout(() => $('t-name').focus(), 400); });
 document.addEventListener('keydown', e => {
   if (!$('detail').open || !current) return;
   const n = photosOf(current).length; if (n < 2) return;
-  if (e.key === 'ArrowRight'){ gIdx = (gIdx+1)%n; renderGallery(); }
-  if (e.key === 'ArrowLeft'){ gIdx = (gIdx-1+n)%n; renderGallery(); }
+  if (e.key === 'ArrowRight'){ gIdx = (gIdx + 1) % n; renderGallery(); }
+  if (e.key === 'ArrowLeft'){ gIdx = (gIdx - 1 + n) % n; renderGallery(); }
 });
-
 function setKind(k){
   inquiryKind = k;
   document.querySelectorAll('#tour-form .seg2 button').forEach(b => b.classList.toggle('on', b.dataset.kind === k));
-  $('t-submit').textContent = k === 'tour' ? 'Request a tour' : 'Send question';
-  $('t-msg-label').textContent = k === 'tour' ? 'Best days / times to tour' : 'Your question';
+  $('t-submit').textContent = k === 'tour' ? 'Book a tour' : 'Send question';
+  $('t-msg-label').textContent = k === 'tour' ? 'Best days and times to tour' : 'Your question';
 }
 document.querySelectorAll('#tour-form .seg2 button').forEach(b => b.addEventListener('click', () => setKind(b.dataset.kind)));
 
-/* ---------- Forms ---------- */
+/* ================= Forms ================= */
 async function submitInquiry(form, kind, extra){
   const msg = form.querySelector('.formmsg');
   const fd = Object.fromEntries(new FormData(form).entries());
-  if (fd.website) return;   // bot filled the hidden field
+  if (fd.website) return;
   const email = (fd.email || '').trim(), phone = (fd.phone || '').trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !(kind === 'list_space' && phone)){
-    msg.className = 'formmsg err'; msg.textContent = 'Please enter a valid email address.'; return;
-  }
-  if (kind === 'tour' || kind === 'question'){ if (!(fd.name||'').trim()){ msg.className='formmsg err'; msg.textContent='Please enter your name.'; return; } }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && !(kind === 'list_space' && phone)){ msg.className = 'formmsg err'; msg.textContent = 'Enter a valid email address.'; return; }
+  if ((kind === 'tour' || kind === 'question') && !(fd.name || '').trim()){ msg.className = 'formmsg err'; msg.textContent = 'Enter your name.'; return; }
   const row = {
     kind, name: (fd.name||'').trim() || null, email: email || null, phone: phone || null,
     company: (fd.company||'').trim() || null, team_size: (fd.team_size||'').trim() || null,
     message: [fd.when ? 'Move-in: ' + fd.when : '', (fd.message||'').trim()].filter(Boolean).join('\n') || null,
     source: SOURCE(), ...extra
   };
+  if (extra.team_size === null) row.team_size = (fd.team_size||'').trim() || null;
   const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
   msg.className = 'formmsg'; msg.textContent = 'Sending…';
   let error = null;
-  if (DEMO) await new Promise(r => setTimeout(r, 500));
+  if (DEMO) await new Promise(r => setTimeout(r, 400));
   else ({ error } = await sb.from('inquiries').insert(row));
   btn.disabled = false;
-  if (error){ console.error(error); msg.className = 'formmsg err'; msg.textContent = 'Something went wrong. Please try again.'; return; }
+  if (error){ console.error(error); msg.className = 'formmsg err'; msg.textContent = 'That didn\'t go through. Try again.'; return; }
   form.reset();
   msg.className = 'formmsg ok';
-  msg.textContent = DEMO ? 'Preview mode: nothing was actually sent.' :
-    kind === 'tour' ? "Thanks! We'll be in touch shortly to set up your tour." :
-    kind === 'alert' ? "You're on the list. We'll email you matching spaces." :
-    kind === 'list_space' ? "Thanks! We'll reply within one business day." : "Thanks! We'll get back to you shortly.";
+  msg.textContent = DEMO ? 'Preview mode: nothing was sent.' :
+    kind === 'tour' ? "Thanks. We'll be in touch shortly to set up your tour." :
+    kind === 'alert' ? "Saved. We'll email you matching offices." :
+    kind === 'list_space' ? "Thanks. We'll reply within one business day." : "Thanks. We'll get back to you shortly.";
 }
 $('tour-form').addEventListener('submit', e => { e.preventDefault(); submitInquiry(e.target, inquiryKind, { listing_id: current && current.id > 0 ? current.id : null }); });
 $('alert-form').addEventListener('submit', e => { e.preventDefault(); submitInquiry(e.target, 'alert', {}); });
 $('list-form').addEventListener('submit', e => { e.preventDefault(); submitInquiry(e.target, 'list_space', {}); });
+
+init();   // start last, once everything above is defined
 </script>
 </body>
 </html>
